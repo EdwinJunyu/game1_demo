@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Linq;
 using Overlap.Core;
 
+if(args.Contains("--routes")) { RoutesM3.Compare(); return; }
 if(args.Contains("--duo")) { Duo.Compare(); return; }
 if(args.Contains("--clock")) { SessionChecks.Clock(); return; }
 if(args.Contains("--timing"))

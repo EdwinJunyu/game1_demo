@@ -96,7 +96,7 @@ public sealed partial class Run
             s.Hits=0;
             Sites.Add(new(s.At,s.Id,s.Count,Source.Ground));
             Renew(s);
-            Note("采集破坏 "+Pack.Items[s.Id].Name);
+            Note("自动破坏 "+Pack.Items[s.Id].Name);
             break;
         }
     }
@@ -118,6 +118,8 @@ public sealed partial class Run
             if(s.Ready>Tick || s.Breakable) continue;
             float distance=V.DistanceSquared(Player,s.At);
             if(distance>best || City.Trace(Player,s.At)<1) continue;
+            // 采集中锁定原节点，避免脚边新掉落的材料抢占读条。
+            if(_working!=null && Search>0 && s!=_working && V.DistanceSquared(_working.At,Player)<=38*38) continue;
             nearest=s; best=distance;
         }
         return nearest;

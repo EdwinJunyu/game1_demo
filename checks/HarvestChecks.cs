@@ -8,6 +8,13 @@ static class HarvestChecks
     internal static void Verify(Action<bool,string> check)
     {
         static Run New()=>new(1729,Schedule.All[0],combat:false,kit:new(Hero.Prism,Technique.Blink));
+        var autoRun=new Run(1729,Schedule.All[0],1,kit:new(Hero.Ember,Technique.Pulse));
+        autoRun.Enemies.Add(new(new(0,180)){Recover=500});
+        autoRun.Sites.Add(new(new(45,0),0,1,Source.Mineral));
+        for(int i=0;i<60;i++) autoRun.Step(new(default,Vector2.UnitX,false),0);
+        check(autoRun.Events.Any(e=>e.Event.StartsWith("自动破坏")) &&
+              autoRun.Events.Any(e=>e.Event.StartsWith("自动拾取")) &&
+              autoRun.LastAction=="出发","自动破坏与自动拾取不覆盖玩家最后操作");
         var r=New();
         var foe=new Foe(new(-800,600));
         foe.Foot=Vector2.Zero;

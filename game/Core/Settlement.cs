@@ -109,7 +109,8 @@ public sealed class Depot
     {
         if(!File.Exists(path)) return new();
         var depot=JsonSerializer.Deserialize<Depot>(File.ReadAllBytes(path));
-        if(depot==null || depot.Stock.Length!=5 || depot.Condition.Length!=5 || depot.Settled==null)
+        if(depot==null || depot.Stock is not {Length:5} || depot.Condition is not {Length:5} || depot.Settled==null ||
+           depot.Stock.Any(i=>i<0) || depot.Condition.Any(i=>i<0 || i>100) || depot.Coins<0)
             throw new InvalidDataException("仓库数据无效");
         return depot;
     }

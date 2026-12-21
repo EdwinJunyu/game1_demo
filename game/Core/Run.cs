@@ -133,6 +133,7 @@ public sealed partial class Run
     {
         if(label is "起闪" or "医疗开始" or "搜箱完成" or "Q" or "E" or "R 大招" or "强化 Q" or "强化 E"
            || label.EndsWith("开始启动") || label.EndsWith("离区") || label.EndsWith("锁定") ||
+           label.StartsWith("升级 ") || label.StartsWith("购买 ") ||
            label.StartsWith("拾取") || label.StartsWith("转移") || label.StartsWith("丢弃") || label.StartsWith("采集"))
             LastAction=label;
         Events.Add(new(label, Tick, _wall, Estimate, Hp,

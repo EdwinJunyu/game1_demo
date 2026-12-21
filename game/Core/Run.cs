@@ -11,16 +11,16 @@ public sealed class Foe(Vector2 foot, bool hunter = false)
     public readonly bool Hunter = hunter;
     public int Windup, Recover, Flash;
     public int Life = 2;
-    public int Recheck;
+    public int Recheck, MarkUntil, StunUntil, Buildup, Serial;
     public bool Detour;
     public Vector2 Direction;
 }
 
 public readonly record struct Controls(Vector2 Move, Vector2 Aim, bool Activate, bool Confirm = false,
-                                       bool Dodge = false, bool Sprint = false, bool Pad = false);
+                                       bool Dodge = false, bool Sprint = false, bool Pad = false, bool Q=false, bool E=false, bool R=false, bool Heal=false);
 public readonly record struct Burst(Vector2 At, Vector2 End, int Tick, bool Hit, bool Charged=false);
 
-public sealed class Run
+public sealed partial class Run
 {
     public const int Hz = 60;
     public static readonly int[] Seeds = [1729, 2861, 4133, 6299, 8111];
@@ -70,8 +70,9 @@ public sealed class Run
         return run;
     }
 
-    public Run(int seed, Schedule plan, int cap = 500, bool combat = true, bool pad = false)
+    public Run(int seed, Schedule plan, int cap = 500, bool combat = true, bool pad = false, Loadout? kit=null)
     {
+        Kit=kit;
         Pad = pad;
         Seed = seed;
         Cap = cap;
@@ -150,6 +151,7 @@ public sealed class Run
         Player=Crowd.MovePlayer(City,Enemies,Player,delta,Motion.Dodging);
         if(_trial!=null) _trial.Contact+=Trial.Now-contact;
         Motion.Track(Player,Enemies,Note);
+        if(Kit!=null) Skills(input);
         if(delta!=Vector2.Zero && Vector2.Dot(Player-before,delta)<delta.LengthSquared()*.2f)
         {
             BlockedTicks++;
@@ -176,11 +178,15 @@ public sealed class Run
             if(stage==Layer.Navigation && Enemies.Count>0) Paths.Update(City,Player);
             if(_trial!=null && stage==Layer.Navigation) _trial.Nav=Trial.Now-phase;
             Chase(stage);
+            if(Close && Motion.LastPerfect==Tick) Motion.Gain(25);
             if(_trial!=null) phase=Trial.Now;
             _crowd.Resolve(City,Enemies,Player,Motion.Ticks>1,stage>=Layer.Avoidance);
             if(_trial!=null) { _trial.Contact+=Trial.Now-phase; phase=Trial.Now; }
             if (Hp <= 0) { Finish(Ending.Killed); return; }
-            if (stage>=Layer.Attack && !Drilling && !Motion.Dodging && Tick % 8 == 1) Fire();
+            if (stage>=Layer.Attack && !Drilling && !Motion.Dodging && (Kit==null ? Tick%8==1 : Tick>=NextShot))
+            {
+                if(Kit==null) Fire(); else Bell();
+            }
             if(_trial!=null && stage>=Layer.Attack) _trial.Attack+=Trial.Now-phase;
             Effects.RemoveAll(b => Tick - b.Tick >= 9);
         }
@@ -232,7 +238,7 @@ public sealed class Run
         loc=City.NearbyFree(loc,Crowd.Radius);
         foreach(var e in Enemies)
             if(Vector2.DistanceSquared(e.Foot,loc)<13*13) return;
-        Enemies.Add(new(loc, _hunters > 0));
+        Enemies.Add(new(loc, _hunters > 0){Serial=++_serial});
         if (_hunters > 0) _hunters--; else Pending--;
     }
 
@@ -240,6 +246,7 @@ public sealed class Run
     {
         foreach (var e in Enemies)
         {
+            if(e.StunUntil>Tick) continue;
             if (e.Flash > 0) e.Flash--;
             if (e.Recover > 0) { e.Recover--; continue; }
             if(stage>=Layer.Attack)
@@ -302,6 +309,7 @@ public sealed class Run
         if(e.Detour) delta=Paths.Next(e.Foot,Player)-e.Foot;
         if(_trial!=null && stage==Layer.Navigation) _trial.Nav+=Trial.Now-navigation;
         e.Direction=delta.LengthSquared()>.001f?Vector2.Normalize(delta):Vector2.Zero;
+        if(InsideField(e)) speed*=.42f;
         var step=e.Direction*(speed/Hz);
         long touch=_trial==null?0:Trial.Now;
         var next=City.Slide(e.Foot,step,Crowd.Radius);

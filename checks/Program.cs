@@ -243,4 +243,5 @@ for (int i=0;i<5400;i++) load.Step(stress.Input(i),i/60d);
 Console.WriteLine($"全开 500 最低可见 {stress.Samples.Min(s=>s.Visible)} 末位置 {load.Player} 击杀 {load.Kills} 命中 {stress.Hits}");
 Check(stress.Samples.All(s=>s.Visible==500 && s.Active==500) && load.Kills>0 && stress.Hits>0,
       "满载 90 秒持续清怪、受伤并维持同屏负载");
+BattleChecks.Verify(Check);
 Console.WriteLine($"{checks} checks passed");

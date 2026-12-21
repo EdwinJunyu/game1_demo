@@ -103,6 +103,22 @@ public sealed class Mobility
         note("完美闪避");
     }
 
+    public void Gain(int amount) => Energy=Math.Min(100,Energy+amount);
+    public bool SpendEnergy()
+    {
+        if(Energy<100) return false;
+        Energy=0;
+        return true;
+    }
+
+    public bool Spend(int amount)
+    {
+        if(Stamina<amount) return false;
+        _reserve-=amount*Run.Hz;
+        _delay=45;
+        return true;
+    }
+
     public bool TakeBoost()
     {
         bool boost=Empowered;

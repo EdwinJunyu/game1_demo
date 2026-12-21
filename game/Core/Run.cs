@@ -70,10 +70,15 @@ public sealed partial class Run
         return run;
     }
 
-    public Run(int seed, Schedule plan, int cap = 500, bool combat = true, bool pad = false, Loadout? kit=null)
+    public Run(int seed, Schedule plan, int cap = 500, bool combat = true, bool pad = false, Loadout? kit=null, Depot? depot=null)
     {
         Kit=kit;
-        if(kit!=null) Bag.Add(4,2);
+        if(kit!=null)
+        {
+            if(depot?.Broken==true) throw new InvalidOperationException("请先修理装备");
+            Bag.Supply(4,Math.Min(2,depot?.Stock[4]??2));
+            if(depot!=null) Durability=(int[])depot.Condition.Clone();
+        }
         Pad = pad;
         Seed = seed;
         Cap = cap;
@@ -121,17 +126,26 @@ public sealed partial class Run
         if (Result == null && !Events.Any(e => e.Event == label)) Note(label);
     }
 
-    private void Note(string label) => Events.Add(new(label, Tick, _wall, Points, Hp,
+    private void Note(string label)
+    {
+        if(label is "起闪" or "医疗开始" or "搜箱完成" or "Q" or "E" or "R 大招" or "强化 Q" or "强化 E"
+           || label.EndsWith("开始启动") || label.EndsWith("离区") || label.EndsWith("锁定") ||
+           label.StartsWith("拾取") || label.StartsWith("转移") || label.StartsWith("丢弃") || label.StartsWith("采集"))
+            LastAction=label;
+        Events.Add(new(label, Tick, _wall, Estimate, Hp,
         Pad?"手柄":"键鼠",Motion.Stamina,Motion.Energy,
         Enemies.Count(e => Vector2.DistanceSquared(e.Foot, Player) < 160 * 160), Phase,
         Gates.Select(g => $"{g.Name} {(g.Known ? "已知" : "未知")} {(g.Closed ? "关闭" : "开放")} {(g.Locked ? "锁定" : "未锁")} 启动{g.Charge} 坚守{g.Held} 距离{Vector2.Distance(Player, g.Center):0}").ToArray()));
+    }
 
     private void Finish(Ending outcome)
     {
         if (Result != null) return;
         Note(outcome.ToString());
-        Result = new(Id, outcome, Tick, _wall, Kills, Points, outcome == Ending.Escaped ? Points : 0,
-                     Damage, 100 - Hp);
+        if(Kit!=null) Manifest=Preview(outcome);
+        Result = new(Id, outcome, Tick, _wall, Kills, Estimate,
+            Manifest?.Score ?? (outcome==Ending.Escaped?Points:0),Damage,Received);
+        Gold=XP=0;
         Points = 0;
     }
 
@@ -152,11 +166,7 @@ public sealed partial class Run
         Player=Crowd.MovePlayer(City,Enemies,Player,delta,Motion.Dodging);
         if(_trial!=null) _trial.Contact+=Trial.Now-contact;
         Motion.Track(Player,Enemies,Note);
-        if(Kit!=null)
-        {
-            Skills(input);
-            Interact(input,move);
-        }
+
         if(delta!=Vector2.Zero && Vector2.Dot(Player-before,delta)<delta.LengthSquared()*.2f)
         {
             BlockedTicks++;
@@ -173,6 +183,7 @@ public sealed partial class Run
             if (!seen && g.Known) Note(g.Name + " 发现");
             if (Tick == g.Deadline) Note(g.Name + " 关闭");
         }
+        if(Kit!=null) Skills(input);
         Immunity = Math.Max(0, Immunity - 1);
         _stun = Math.Max(0, _stun - 1);
         if (_combat)
@@ -196,6 +207,7 @@ public sealed partial class Run
             Effects.RemoveAll(b => Tick - b.Tick >= 9);
         }
 
+        if(Kit!=null) Interact(input,move);
         foreach (var g in Gates)
         {
             bool wasLocked = g.Locked, away = g.Outside > 0;
@@ -278,6 +290,8 @@ public sealed partial class Run
             }
             if (Immunity > 0 || Vector2.DistanceSquared(Player, e.Target) > 22 * 22 ||
                 City.Trace(e.Foot,Player)<1) return true;
+            LastHit=e.Hunter?"追猎者重击":"影怪落击";
+            Received+=Math.Min(Hp,e.Hunter?25:10);
             Hp = Math.Max(0, Hp - (e.Hunter ? 25 : 10));
             // 压测在每次命中后照常执行受击冷却，血量不足时补满，避免提前结束采样。
             if(_trial!=null)

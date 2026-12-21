@@ -53,7 +53,6 @@ public sealed partial class Run
         f.Life-=amount;
         if(f.Life>0) return;
         Enemies.Remove(f);
-        Points++;
         Reward(1);
         Kills++;
         Combo=Tick-_lastKill<=100?Combo+1:1;

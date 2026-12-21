@@ -30,7 +30,7 @@ public sealed class SessionClock
 }
 
 public record Item(string Id,string Name,int Weight,int Stack,int Value);
-public sealed class Pack
+public sealed partial class Pack
 {
     public const string Version="E01-V1";
     public const int Rated=70,Hard=100,Slots=16,Secure=4,DurabilityLoss=10,RegionLimit=20;
@@ -38,7 +38,7 @@ public sealed class Pack
         new("mat_iron","铁料",1,10,1),new("mat_wood","木料",1,10,1),
         new("rare_relic","稀有遗物",4,2,8),new("gear_spare","备用装备",6,1,12),
         new("med_vial","医疗药品",1,3,3)];
-    // E01 冻结的分区计数。正式结算与跨局耐久在 M3 接入。
+    // E01 分区计数与耐久维修参数。
     public const int NormalDrops=10,RepairPrice=1;
     public static (float Speed,float Cost,float Regen) Multipliers(int weight)
     {
@@ -201,7 +201,7 @@ public sealed partial class Run
         {
             if(--Medical==0)
             {
-                Bag.Normal[4]--;
+                Bag.Remove(4,false);
                 Hp=Math.Min(100,Hp+35);
                 Note("医疗完成");
                 Hint("使用药品  +35");

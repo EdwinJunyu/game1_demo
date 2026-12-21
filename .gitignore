@@ -1,0 +1,10 @@
+.tools/
+**/.godot/
+**/bin/
+**/obj/
+.vs/
+.vscode/
+out/
+captures/
+*.user
+__pycache__/

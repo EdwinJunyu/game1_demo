@@ -1,0 +1,206 @@
+using System;
+using System.Numerics;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Overlap.Core;
+
+public sealed class Foe(Vector2 foot, bool hunter = false)
+{
+    public Vector2 Foot = foot, Target;
+    public readonly bool Hunter = hunter;
+    public int Windup, Recover, Flash;
+    public int Life = 2;
+}
+
+public readonly record struct Controls(Vector2 Move, Vector2 Aim, bool Activate, bool Confirm = false);
+public readonly record struct Burst(Vector2 At, Vector2 End, int Tick, bool Hit);
+
+public sealed class Run
+{
+    public const int Hz = 60;
+    public static readonly int[] Seeds = [1729, 2861, 4133, 6299, 8111];
+    public static readonly Vector2 Limit = new(1120, 720);
+    public Guid Id { get; } = Guid.NewGuid();
+    public readonly int Seed, Cap;
+    public readonly Schedule Plan;
+    public readonly Gate[] Gates;
+    public readonly List<Foe> Enemies = [];
+    public readonly List<Observation> Events = [];
+    public readonly List<Burst> Effects = [];
+    public int Tick { get; private set; }
+    public int Hp { get; private set; } = 100;
+    public int Kills { get; private set; }
+    public int Points { get; private set; }
+    public int Damage { get; private set; }
+    public int Pending { get; private set; }
+    public int Immunity { get; private set; }
+    public Vector2 Player { get; private set; }
+    public Vector2 Aim { get; private set; } = Vector2.UnitX;
+    public Receipt? Result { get; private set; }
+    public bool Overlap => Tick >= Plan.Collapse * Hz;
+    public bool Warning => Tick >= Plan.Warning * Hz;
+    public bool Stranded => Gates.All(g => g.Closed && !g.Locked);
+    public bool CanAbandon => Stranded && Hp > 0 && Result == null;
+    public Gate? Locked => Gates.FirstOrDefault(g => g.Locked);
+    public string Phase => Stranded ? "绝境" : Overlap ? "完全重叠" : Warning ? "临界预警" : "探索";
+    private readonly Random _random;
+    private int _stun, _next, _wave, _hunters;
+    private double _wall;
+    private readonly bool _combat;
+
+    public Run(int seed, Schedule plan, int cap = 500, bool combat = true)
+    {
+        Seed = seed;
+        Cap = cap;
+        Plan = plan;
+        _combat = combat;
+        _random = new Random(seed);
+        int side = _random.Next(2) == 0 ? -1 : 1;
+        Gates = [new("A", new(side * _random.Next(430, 850), _random.Next(220, 510)), plan.First),
+                 new("B", new(-side * _random.Next(430, 850), -_random.Next(220, 510)), plan.Last)];
+        Note("出发");
+    }
+
+    public void Mark(bool bored)
+    {
+        string label = bored ? "首次无聊" : "首次想撤";
+        if (Result == null && !Events.Any(e => e.Event == label)) Note(label);
+    }
+
+    private void Note(string label) => Events.Add(new(label, Tick, _wall, Points, Hp,
+        Enemies.Count(e => Vector2.DistanceSquared(e.Foot, Player) < 160 * 160), Phase,
+        Gates.Select(g => $"{g.Name} {(g.Known ? "已知" : "未知")} {(g.Closed ? "关闭" : "开放")} {(g.Locked ? "锁定" : "未锁")} 启动{g.Charge} 坚守{g.Held} 距离{Vector2.Distance(Player, g.Center):0}").ToArray()));
+
+    private void Finish(Ending outcome)
+    {
+        if (Result != null) return;
+        Note(outcome.ToString());
+        Result = new(Id, outcome, Tick, _wall, Kills, Points, outcome == Ending.Escaped ? Points : 0,
+                     Damage, 100 - Hp);
+        Points = 0;
+    }
+
+    public void Step(Controls input, double wallSeconds)
+    {
+        if (Result != null) return;
+        Tick++;
+        _wall = wallSeconds;
+        var move = input.Move;
+        if (move.LengthSquared() > 1) move = Vector2.Normalize(move);
+        Player = Vector2.Clamp(Player + move * (108f / Hz), -Limit, Limit);
+        if (input.Aim.LengthSquared() > .0001f) Aim = Vector2.Normalize(input.Aim);
+
+        // 顺序固定为关门、伤害与死亡、撤离进度、放弃确认。迟到的操作不能覆盖结果。
+        foreach (var g in Gates)
+        {
+            bool reveal = Warning || (Tick >= (Plan.Warning - 180) * Hz && g == Gates[0]);
+            bool seen = g.Known;
+            g.UpdateClock(Tick, Player, reveal);
+            if (!seen && g.Known) Note(g.Name + " 发现");
+            if (Tick == g.Deadline) Note(g.Name + " 关闭");
+        }
+        Immunity = Math.Max(0, Immunity - 1);
+        _stun = Math.Max(0, _stun - 1);
+        if (_combat)
+        {
+            Spawn();
+            Chase();
+            if (Hp <= 0) { Finish(Ending.Killed); return; }
+            if (Tick % 8 == 1) Fire();
+            Effects.RemoveAll(b => Tick - b.Tick >= 9);
+        }
+
+        foreach (var g in Gates)
+        {
+            bool wasLocked = g.Locked, away = g.Outside > 0;
+            int charge = g.Charge;
+            bool start = input.Activate && move == Vector2.Zero && Locked == null;
+            bool success = g.Advance(g.Contains(Player), start, _stun > 0);
+            if (charge == 0 && g.Charge > 0) Note(g.Name + " 开始启动");
+            if (charge > 0 && _stun == 18) Note(g.Name + " 受击中断");
+            if (wasLocked != g.Locked) Note(g.Name + (g.Locked ? " 锁定" : " 失去资格"));
+            if (wasLocked && g.Locked && away != (g.Outside > 0))
+                Note(g.Name + (away ? " 离区" : " 返回"));
+            if (success) { Finish(Ending.Escaped); return; }
+        }
+        if (input.Confirm && CanAbandon) Finish(Ending.Abandoned);
+    }
+
+    private void Spawn()
+    {
+        // 队列计数保留超出上限的请求，绝不为新请求清除存活敌人。
+        int minute = Tick / (Hz * 60);
+        if (Tick >= _next)
+        {
+            int extra = Locked is { } gate ? (gate.Closed ? 3 : 1) : 0;
+            Pending += (Tick == 1 ? 6 : 1) + extra + (Overlap ? 2 : 0);
+            _next = Tick + Math.Max(16, 48 - minute * 2);
+        }
+        if (Tick / (Hz * 60) > _wave)
+        {
+            _wave++;
+            Pending += 8 + _wave;
+        }
+        if (Overlap && (Tick - Plan.Collapse * Hz) % (Hz * 30) == 0) _hunters++;
+        if (Enemies.Count >= Cap || (Pending == 0 && _hunters == 0)) return;
+        float angle = _random.NextSingle() * MathF.Tau;
+        var dir = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+        var loc = Player + dir * (195 + MathF.Abs(dir.X) * 155);
+        if (Math.Abs(loc.X) > Limit.X || Math.Abs(loc.Y) > Limit.Y)
+            loc = Player - dir * 310;
+        Enemies.Add(new(loc, _hunters > 0));
+        if (_hunters > 0) _hunters--; else Pending--;
+    }
+
+    private void Chase()
+    {
+        foreach (var e in Enemies)
+        {
+            if (e.Flash > 0) e.Flash--;
+            if (e.Recover > 0) { e.Recover--; continue; }
+            if (e.Windup > 0)
+            {
+                if (--e.Windup > 0) continue;
+                e.Recover = 38;
+                if (Immunity > 0 || Vector2.DistanceSquared(Player, e.Target) > 22 * 22) continue;
+                Hp = Math.Max(0, Hp - (e.Hunter ? 25 : 10));
+                Immunity = 52;
+                _stun = 18;
+                Note(e.Hunter ? "追猎者命中" : "影怪命中");
+                continue;
+            }
+            var delta = Player - e.Foot;
+            if (delta.LengthSquared() < 19 * 19)
+            {
+                e.Target = Player;
+                e.Windup = e.Hunter ? 22 : 32;
+                continue;
+            }
+            float speed = e.Hunter ? 127 : 27 + Math.Min(70, Tick / (float)(Hz * 24)) + (Overlap ? 18 : 0);
+            e.Foot += Vector2.Normalize(delta) * (speed / Hz);
+        }
+    }
+
+    private void Fire()
+    {
+        // 枪口与目标都按脚底向上偏移 12 px。射线贯穿，特效关闭不影响命中。
+        var origin = Player - new Vector2(0, 12);
+        Effects.Add(new(origin, origin + Aim * 365, Tick, false));
+        for (int i = Enemies.Count - 1; i >= 0; i--)
+        {
+            var e = Enemies[i];
+            var offset = e.Foot - Player;
+            float along = Vector2.Dot(offset, Aim);
+            if (along < -4 || along > 365 || (offset - along * Aim).LengthSquared() > 12 * 12) continue;
+            e.Flash = 4;
+            Effects.Add(new(e.Foot - new Vector2(0, 12), Aim, Tick, true));
+            if (e.Hunter) continue;
+            Damage++;
+            if (--e.Life > 0) continue;
+            Kills++;
+            Points++;
+            Enemies.RemoveAt(i);
+        }
+    }
+}

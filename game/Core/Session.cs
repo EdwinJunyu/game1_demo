@@ -38,6 +38,13 @@ public sealed class Pack
         new("mat_iron","铁料",1,10,1),new("mat_wood","木料",1,10,1),
         new("rare_relic","稀有遗物",4,2,8),new("gear_spare","备用装备",6,1,12),
         new("med_vial","医疗药品",1,3,3)];
+    // E01 冻结的分区计数。正式结算与跨局耐久在 M3 接入。
+    public const int NormalDrops=10,RepairPrice=1;
+    public static (float Speed,float Cost,float Regen) Multipliers(int weight)
+    {
+        float t=Math.Clamp((weight-Rated)/(float)(Hard-Rated),0,1);
+        return (1-.2f*t,1+.3f*t,1-.2f*t);
+    }
     public int[] Normal { get; }=new int[Items.Length];
     public int[] Safe { get; }=new int[Items.Length];
     public int Weight=>Items.Select((it,i)=>it.Weight*(Normal[i]+Safe[i])).Sum();
@@ -205,9 +212,9 @@ public sealed partial class Run
         if(++Search<90) return;
         Search=0;
         Chests.RemoveAt(NearbyChest);
-        Bag.Add(0,5);Bag.Add(4,1);
+        int metal=Bag.Add(0,5),vials=Bag.Add(4,1);
         Gold+=10;
-        Hint("铁料 ×5   药品 ×1   金币 +10");
+        Hint($"铁料 ×{metal}   药品 ×{vials}   金币 +10");
         Note("搜箱完成");
     }
 }

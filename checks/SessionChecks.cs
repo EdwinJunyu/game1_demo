@@ -21,6 +21,9 @@ static class SessionChecks
             check(ticks==(p is Panel.Bag or Panel.Map?420:0),p+" 600 次心跳 "+ticks);
             c.Back();
         }
+        check(Pack.Items.Select(it=>it.Id).Distinct().Count()==5 && Pack.Items.All(it=>it.Stack>0 && it.Weight>0),"E01 物品 ID 和重量合法");
+        check(Pack.Multipliers(70)==(1f,1f,1f) && Pack.Multipliers(85)==(.9f,1.15f,.9f)
+            && Pack.Multipliers(100)==(.8f,1.3f,.8f),"冻结 70、85、100 负重倍率");
         var pack=new Pack();
         check(pack.Add(0,59)==59 && pack.Add(0,5,auto:true,limit:60)==1 && pack.Add(1,30,auto:true,limit:90)==10,"自动拾取双重上限");
         pack=new();

@@ -63,6 +63,7 @@ try {
     }
     if ($Smoke) {
         Invoke-EngineJob '.\out\Tokyo.exe' '--audio-driver Dummy -- --smoke' 'smoke'
+        if (!(Select-String .tools/smoke.out -Pattern 'M2 menus=True rates=True casting=True evolution=True')) { throw '双角色菜单回归失败' }
         if (!(Select-String .tools/smoke.out -Pattern 'escaped=True restarted=True death=True cancelled=True abandoned=True')) { throw '场景回归未全部通过' }
         if ((Select-String -Path .tools/smoke.out -Pattern '^Input pad=(True|False) combo=True shortTap=True resume=True$' | Measure-Object).Count -ne 2) {
             throw '输入组合或暂停恢复失败'

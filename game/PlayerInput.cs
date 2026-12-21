@@ -111,6 +111,8 @@ internal sealed class PlayerInput
             if(!b.Pressed) return Key.None;
             return b.ButtonIndex switch {
                 JoyButton.Back=>Key.M,
+                JoyButton.DpadLeft when playing=>Key.G,
+                JoyButton.X when !playing=>Key.Backspace,
                 JoyButton.DpadUp when playing=>Key.Tab,
                 JoyButton.DpadRight when playing=>Key.B,
                 JoyButton.DpadUp=>Key.Up,JoyButton.DpadDown=>Key.Down,

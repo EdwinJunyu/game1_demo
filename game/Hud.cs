@@ -32,8 +32,10 @@ public partial class Hud : Control
     private Rect2 Bounds(int i) => Game.Screen switch {
         Page.Equip=>new(525,502+i*88,870,74),
         Page.Overlay=>SheetRow(i),
-        Page.Title=>new(126,471+i*72,520,62),
-        Page.Result or Page.DrillEnd=>new(677,653+i*84,566,68),
+        Page.Title=>new(126,468+i*65,520,58),
+        Page.Result or Page.Base=>new(535,665+i*80,850,66),
+        Page.Details=>new(535,815,850,68),
+        Page.DrillEnd=>new(677,653+i*84,566,68),
         _=>new(677,509+i*86,566,68)
     };
     public int Row(V pos)
@@ -58,7 +60,7 @@ public partial class Hud : Control
     public override void _Draw()
     {
         string sound=Game.Muted?"关闭":"开启";
-        if(Game.Screen is Page.Title or Page.Equip)
+        if(Game.Screen is Page.Title or Page.Equip or Page.Base)
         {
             DrawTextureRect(_dusk,new Rect2(0,0,1920,1080),false);
             for(int i=0;i<90;i++) Box(i*10,0,10,1080,new Color(_ink,.54f*(1-i/90f)));
@@ -70,25 +72,28 @@ public partial class Hud : Control
             Text("异界东京",119,321,132,new Color("bc385c"),true);
             Text("异界东京",113,315,132,_white,true);
             Text("里东京   //   夜行撤离",132,390,32,_amber,true);
+            if(Game.Screen==Page.Base) { Warehouse(); return; }
             if(Game.Screen==Page.Equip) { Equip(); return; }
-            Text("清除影怪，守住通道，带回分数。",130,444,25,_sub);
+            Text("收集物资，守住通道，安全带回基地。",130,444,25,_sub);
             Option(0,"选择角色出发");
             Option(1,"时间表",new[]{"T01   基线","T02   延长","T03   短局"}[Game.PlanIndex]);
             Option(2,"街区种子",Run.Seeds[Game.SeedIndex].ToString());
             Option(3,"敌群上限",Game.Caps[Game.CapIndex].ToString());
             Option(4,"音效",sound);
             Option(5,"穿群演练","10 次预警");
-            Option(6,"退出游戏");
+            Option(6,"基地仓库");
+            Option(7,"退出游戏");
             Text(Game.Pad?"方向键  选择 / 切换     A  确认     B  返回":"↑ ↓  选择     ← →  切换     Enter  确认     F11  全屏",128,1010,22,_sub);
-            Text("M2   /   0.10",1715,1020,22,_white,true);
+            Text("M3   /   0.10",1715,1020,22,_white,true);
             return;
         }
         var r=Game.Match;
+        if(Game.Screen is Page.Result or Page.Details) { Debrief(r);return; }
         PlayHud(r);
         if(Game.Screen==Page.Play) return;
         Box(0,0,1920,1080,new Color("030615bd"));
         if(Game.Screen==Page.Overlay) { SheetView(r); return; }
-        bool result=Game.Screen is Page.Result or Page.DrillEnd;
+        bool result=Game.Screen==Page.DrillEnd;
         Box(590,202,740,result?688:640,_plate);
         Box(590,202,740,6,_amber);
         Text("OVERLAP   /   "+r.Plan.Name+"    •    "+r.Seed,677,278,23,_teal,true);
@@ -101,28 +106,18 @@ public partial class Hud : Control
             Text(Game.Report,677,613,22,_sub);
             Option(0,"再练一次"); Option(1,"返回标题");
         }
-        else if(result)
-        {
-            var receipt=r.Result!;
-            bool win=receipt.Result==Ending.Escaped;
-            Text(win?"撤离成功":receipt.Result==Ending.Killed?"行动失败  /  死亡":"已主动放弃",677,365,54,win?_teal:_red,true);
-            Text($"本局得分     {receipt.Score}",677,448,43,_amber,true);
-            Text($"累计击杀  {receipt.Kills}     撤离前持分  {receipt.Before}",677,516,28,_white);
-            Text($"生存  {TimeText(r.Tick/60)}     现实耗时  {TimeText((int)receipt.WallSeconds)}",677,564,26,_sub);
-            Text(Game.Report,677,614,22,_sub);
-            Text($"闪避 {r.Motion.Dodges}    穿群 {r.Motion.Crossed}    完美 {r.Motion.Perfects}    受阻 {r.BlockedTicks/60f:F1}s",677,852,23,_teal);
-            Option(0,"同种子再战"); Option(1,"返回标题");
-        }
         else if(Game.Screen==Page.Confirm)
         {
             Text("确认放弃？",677,366,55,_red,true);
-            Text($"将失去 {r.Points} 分，本局得分为 0。",677,440,28,_white);
+            var loss=r.Preview(Ending.Abandoned);
+            Text($"预计保住 {loss.Score} 分   ·   失去 {loss.Before-loss.Score} 分",677,430,28,_white);
+            Text($"损失物资 {loss.Rows.Sum(l=>l.Lost)} 件   /   装备耐久共 −{loss.Wear.Sum()}",677,474,23,_sub);
             Option(0,"取消，继续生存");Option(1,"确认放弃",danger:true);
         }
         else
         {
             Text("暂停",677,366,55,_white,true);
-            Text($"累计击杀  {r.Kills}    /    可带走  {r.Points} 分",677,438,28,_sub);
+            Text($"累计击杀  {r.Kills}    /    可带走  {r.Estimate} 分",677,438,28,_sub);
             Option(0,"继续行动"); Option(1,"音效",sound);
             if(r.Drilling) Option(2,"结束演练");
             else if(r.CanAbandon) Option(2,"放弃并结算",danger:true);
@@ -145,18 +140,18 @@ public partial class Hud : Control
         Text($"{r.Hp} / 100",145,85,25,_white,true);
         Text($"击杀  {r.Kills}",302,85,22,_sub);
         for(int i=0;i<20;i++) Box(68+i*18,102,16,13,r.Hp>i*5 ? (r.Hp<=30?_red:_teal):new Color("2e3550"));
-        Text($"可带走  {r.Points}",67,157,24,_amber,true);
-        Text($"失败损失  {r.Points}",252,157,23,_red);
+        Text($"可带走  {r.Estimate}",67,157,24,_amber,true);
+        Text($"失败损失  {r.Estimate-r.Protected}",252,157,23,_red);
         var action=r.Motion;
-        Color stamina=action.Stamina<Mobility.Price?_red:_amber;
+        Color stamina=action.Stamina<action.DodgePrice?_red:_amber;
         Box(68,176,356,8,new Color("36425b"));
         Box(68,176,3.56f*action.Stamina,8,stamina);
-        for(int i=1;i<=3;i++) Box(67+i*3.56f*Mobility.Price,175,3,10,_ink);
+        for(int i=1;i*action.DodgePrice<=100;i++) Box(67+i*3.56f*action.DodgePrice,175,3,10,_ink);
         string skill=action.Dodging?"闪避中":action.Sprinting?"冲刺中":action.Cooldown>0?"冷却中":Game.Pad?"RB 闪避":"空格 闪避";
         Text($"体力 {(int)action.Stamina}",67,225,22,stamina,true);
         Text(skill,180,225,22,_white);
         Text($"能量 {action.Energy}",302,225,22,_teal);
-        if(r.Kit!=null) SkillBar(r);
+        if(r.Kit!=null) { SkillBar(r); InventoryHud(r); }
         if(r.Tick-action.LastPerfect<42)
         {
             Box(809,151,302,58,_plate);
@@ -172,11 +167,12 @@ public partial class Hud : Control
         int n=0;
         foreach(var gate in r.Gates.Where(g=>g.Known))
         {
-            int y=38+78*n++;
+            int y=38+142*n++;
             Color c=gate.Closed?_red:gate.Locked?_amber:_teal;
             Box(1440,y,440,69,_plate);
             Text(gate.Name+"  通道",1460,y+44,25,c,true);
             Text(gate.Closed?(gate.Locked?"超时坚守":"已关闭"):"关闭倒计时  "+Left(gate.Deadline-r.Tick),1600,y+44,24,_white);
+            if(r.Kit!=null && !gate.Closed && r.Locked==null) MarginHud(r,gate,y+69);
             if(!gate.Closed||gate.Locked) Beacon(gate,r,c,true);
         }
         if(r.Tick>15*60 && !r.Gates.Any(g=>g.Known && !g.Closed))
@@ -196,14 +192,14 @@ public partial class Hud : Control
                 r.Tick<105?$"现在按 {key} 闪避":r.Motion.Perfects>0?"完美闪避！":r.Hp<100?"受到攻击   ·   下一次再试":"已避开   ·   试着再晚一点";
             Banner(hint,r.Tick is >=98 and <105?_amber:_white);
         }
-        else if(r.Busy) Banner(r.Medical>0?$"医疗中   {r.Medical/60f:F1} 秒":$"搜箱中   {(90-r.Search)/60f:F1} 秒",_amber);
-        else if(r.Kit!=null && !r.Stranded && r.NearbyChest>=0) Banner(Game.Pad?"按住 A 搜箱":"按住 F 搜箱",_amber);
+        else if(r.Busy) Banner(r.Medical>0?$"医疗中   {r.Medical/60f:F1} 秒":$"采集中   {(r.WorkTotal-r.Search)/60f:F1} 秒",_amber);
+        else if(r.Kit!=null && r.Near()!=null && r.Locked==null) Banner(Game.Pad?"按住 A 拾取    ← 切换入袋位置":"按住 F 拾取    G 切换入袋位置",_amber);
         else if(r.Stranded) Banner($"绝境生存   /   已无法撤离   ·   {(Game.Pad?"Menu":"Esc")} 可放弃并结算",_red);
         else if(g!=null)
         {
             string line=g.Locked?(g.Closed?"超时坚守":"已锁定")+"   /   坚守剩余 "+Math.Ceiling((Gate.HoldTicks-g.Held)/60d)+" 秒":
                 (Game.Pad?"原地按住 A 启动   /   ":"原地按住 F 启动   /   ")+((Gate.StartTicks-g.Charge)/60f).ToString("0.0")+" 秒";
-            if(g.Outside>0) line+= !g.Closed && g.Outside<=300 ? $"   ·   离区宽限 {Math.Ceiling(5-g.Outside/60d)} 秒":"   ·   进度衰减";
+            if(g.Outside>0) line+= !g.Closed && g.Outside<=300 ? $"   ·   离区宽限 {Math.Ceiling(5-g.Outside/60d)} 秒":"   ·   离圈立即衰减";
             Banner(line,g.Outside>0?_red:_amber);
             Box(561,1000,798*(g.Locked?(float)g.Held/Gate.HoldTicks:(float)g.Charge/Gate.StartTicks),6,_teal);
         }

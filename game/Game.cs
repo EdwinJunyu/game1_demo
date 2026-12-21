@@ -13,7 +13,7 @@ namespace Overlap;
 
 public partial class Game : Node
 {
-    public enum Page { Title, Play, Pause, Confirm, Result, DrillEnd, Equip, Overlay }
+    public enum Page { Title, Play, Pause, Confirm, Result, DrillEnd, Equip, Overlay, Base, Details }
     public Page Screen { get; private set; }
     public Run Match = null!;
     public Street Map = null!;
@@ -99,12 +99,19 @@ public partial class Game : Node
         Screen = page;
         Selection = 0;
         Input.MouseMode = page == Page.Play ? Input.MouseModeEnum.Hidden : Input.MouseModeEnum.Visible;
-        Map.Visible = page is not (Page.Title or Page.Equip);
+        Map.Visible = page is not (Page.Title or Page.Equip or Page.Base);
     }
 
     public void Begin()
     {
-        Match = new(Run.Seeds[SeedIndex],Schedule.All[PlanIndex],Caps[CapIndex],pad:Pad,kit:new(Character,Skill));
+        if(!Ledger(false) || Home.Broken)
+        {
+            Switch(Page.Base);
+            return;
+        }
+        _menuStats.Clear();
+        _openAt.Clear();
+        Match = new(Run.Seeds[SeedIndex],Schedule.All[PlanIndex],Caps[CapIndex],pad:Pad,kit:new(Character,Skill),depot:Home);
         Clock=new();
         _confirm = _moving = false;
         Zoom = 1;
@@ -184,7 +191,11 @@ public partial class Game : Node
             return;
         }
         _clock.Stop();
+        foreach(var panel in _openAt.Keys.ToArray()) CloseTimer(panel);
+        _after.Restart();
         Switch(Page.Result);
+        PendingCargo=r.Manifest;
+        Ledger(false);
         Sound(r.Result.Result == Ending.Escaped ? 1 : 3);
         Save();
         PaintWorld();
@@ -200,7 +211,7 @@ public partial class Game : Node
             // 每局一份独立文件。只写本地，重复写入不会覆盖已存在的结算。
             string path = Path.Combine(directory,r.Id + ".json");
             var bytes = JsonSerializer.SerializeToUtf8Bytes(new {
-                Version="M2-v0.10", Economy=Pack.Version, r.Kit, r.ESlot, r.Build, r.Level, r.Gold, r.Refreshes,
+                Version="M3-v0.10", r.Manifest, r.Acquired, r.Distance, r.Regional, r.GatherStarts, r.GatherTicks, r.GatherSeconds, Panels=_menuStats, Economy=Pack.Version, r.Kit, r.ESlot, r.Build, r.Level, r.Gold, r.Refreshes,
                 r.Strikes, r.Bag, Automated=_smoke, TickRate=Run.Hz, r.Seed, r.Plan, r.Cap,
                 r.Result, r.Events, r.Hp, r.Pending, r.KeyboardTicks, r.PadTicks, r.BlockedTicks, r.LongestBlock,
                 Actions=new {r.Motion.Attempts,r.Motion.Dodges,r.Motion.Crossed,r.Motion.Perfects,
@@ -245,7 +256,7 @@ public partial class Game : Node
     }
 
     public int Choices => Screen switch {
-        Page.Title=>7, Page.Equip=>4, Page.Overlay=>PanelRows, Page.Pause=>Match.Drilling || Match.CanAbandon ? 3 : 2, Page.Play=>0, _=>2
+        Page.Title=>8, Page.Base=>3, Page.Result=>3, Page.Details=>1, Page.Equip=>4, Page.Overlay=>PanelRows, Page.Pause=>Match.Drilling || Match.CanAbandon ? 3 : 2, Page.Play=>0, _=>2
     };
     public void Activate(int row,int step=1)
     {
@@ -268,7 +279,8 @@ public partial class Game : Node
                 if(row==3) CapIndex=(CapIndex+3+step)%3;
                 if(row==4) Muted=!Muted;
                 if(row==5) StartDrill();
-                if(row==6) GetTree().Quit();
+                if(row==6) ReturnHome();
+                if(row==7) GetTree().Quit();
                 break;
             case Page.Pause:
                 if (row==0) Resume();
@@ -286,7 +298,14 @@ public partial class Game : Node
                 break;
             case Page.Result:
                 if(row==0) Begin();
-                else Switch(Page.Title);
+                else if(row==1) Switch(Page.Details);
+                else ReturnHome();
+                break;
+            case Page.Details: Switch(Page.Result); break;
+            case Page.Base:
+                if(row==0 && Ledger(false) && !Home.Broken) Switch(Page.Equip);
+                if(row==1) Ledger(true);
+                if(row==2) Switch(Page.Title);
                 break;
         }
     }
@@ -322,7 +341,8 @@ public partial class Game : Node
         {
             if(Screen is Page.Pause or Page.Confirm) Resume();
             else if(Screen==Page.Play) PauseGame();
-            else if(Screen is Page.Result or Page.DrillEnd) Switch(Page.Title);
+            else if(Screen==Page.Details) Switch(Page.Result);
+            else if(Screen is Page.Base or Page.Result or Page.DrillEnd) Switch(Page.Title);
             return;
         }
         if (Choices>0)
@@ -333,6 +353,7 @@ public partial class Game : Node
             return;
         }
         if(Match.Drilling) return;
+        if(k==Key.G) { Match.DirectSafe=!Match.DirectSafe; Message(Match.DirectSafe?"手选送入安全区":"手选送入普通区"); }
         if(k==Key.F6 || k==Key.F7)
         {
             Match.Mark(k==Key.F6);

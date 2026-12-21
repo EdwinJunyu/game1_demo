@@ -10,13 +10,35 @@ namespace Overlap;
 public partial class Game
 {
     private bool _smoke;
-    private int _frame=-37;
+    private int _frame=-58;
     // 用真实事件检查入口、慢速面板与升级。仅在这段预检注入经验和能量。
     private bool MenuSmoke(Action<string> shot,Action<Key> press)
     {
         void Button(JoyButton button)=>_Input(new InputEventJoypadButton {ButtonIndex=button,Pressed=true});
         switch(_frame)
         {
+            case -54:
+                // 单独的风险预览场景，不写入基地或结算。额定负重旁有 5 秒稀有点。
+                Begin();
+                Match=new Run(1729,new Schedule("risk",1,2,12,38),combat:false,kit:new(Character,Skill));
+                Match.Gates[0].Known=Match.Gates[1].Known=true;
+                Match.Bag.Add(0,68);
+                Match.Sites.Add(new(new N(-28,0),2,1,Source.Relic));
+                PaintWorld();
+                break;
+            case -51:
+                shot("risk");
+                press(Key.Tab);Activate(5);
+                if(Clock.Top!=Core.Panel.Filter || Clock.Rate!=7) return false;
+                Activate(1);
+                break;
+            case -48:
+                shot("filter");
+                Activate(6);Activate(0);press(Key.Backspace);
+                if(Match.Bag.Safe[0]!=1 || Match.Bag.Weight!=69 || Match.Filter.Limit!=40) return false;
+                press(Key.Tab);
+                Switch(Page.Title);
+                break;
             case -33: press(Key.Enter);press(Key.Right);break;
             case -30: shot("equip");press(Key.Down);press(Key.Right);press(Key.Down);press(Key.Enter);break;
             case -27:
@@ -65,14 +87,14 @@ public partial class Game
                 if(!keys.Q || !keys.E || !keys.R || !keys.Heal) return false;
                 Character=Hero.Ember;Skill=Technique.Blink;
                 Switch(Page.Title);
-                GD.Print("M2 menus=True rates=True casting=True evolution=True");
+                GD.Print("M3 menus=True rates=True casting=True evolution=True");
                 break;
         }
         return true;
     }
     private bool _win, _restart, _death, _cancelled;
     // 每次回归独立存档，避免截图被覆盖或把前一次的演练当成重复结果。
-    private readonly string _batch="M2-smoke-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
+    private readonly string _batch="M3-smoke-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
     private string CaptureDir => Path.Combine(OS.GetExecutablePath().GetBaseDir(),"captures",_batch);
     // 走与玩家相同的事件入口。没有模拟驱动、USB 延迟或真实握持。
     private void TestDevice(Action<string> shot)
@@ -190,8 +212,10 @@ public partial class Game
             case 30: Shot("action"); break;
             case 46: Shot("guard"); break;
             case 96: Shot("result"); break;
+            case 97: Activate(1);break;
             case 99:
-                _win=Match.Result?.Result==Ending.Escaped && Match.Result.Score==Match.Kills && Match.Points==0;
+                Shot("details");Press(Key.Escape);
+                _win=Match.Result?.Result==Ending.Escaped && Match.Result.Score==Match.Manifest?.Before && Match.Result.Score>0 && Home.Settled.Count==1;
                 Press(Key.Enter);
                 _restart=Match.Tick==0 && Match.Points==0 && Match.Result==null;
                 // 在标准时间表上原地不动，确认死亡走同一条写盘路径。
@@ -200,10 +224,12 @@ public partial class Game
                 return;
             case 103:
                 Shot("death");
-                _death=Match.Result is { Result:Ending.Killed,Score:0 } && !Match.CanAbandon;
+                _death=Match.Result?.Result==Ending.Killed && Match.Result.Score==Match.Protected && Home.Condition.All(v=>v==90) && !Match.CanAbandon;
                 Press(Key.Enter);
                 // 仅这个 UI 用例缩短关门时间，不改正式时间表。先取消再重开确认。
-                Match=new Run(1729,new Schedule("smoke",1,2,3,4),kit:new(Character,Skill));
+                Match=new Run(1729,new Schedule("smoke",1,2,3,4),kit:new(Character,Skill),depot:Home);
+                Array.Fill(Match.Regional,Pack.RegionLimit);
+                Match.Bag.Add(0,9); Match.Bag.Add(0,3,true);Match.Bag.Add(2,1);
                 Match.Enemies.Add(new(new N(14,0)));
                 for(int i=0;i<240;i++) Advance(new(default,N.UnitX,false));
                 Press(Key.Escape);
@@ -221,15 +247,23 @@ public partial class Game
                 return;
             case 111:
                 Shot("abandon");
-                bool abandoned=Match.Result is {Result:Ending.Abandoned,Score:0,Before:>0};
+                bool abandoned=Match.Result is {Result:Ending.Abandoned,Before:20,Score:7} && Match.Result.Score==Match.Protected && Home.Settled.Count==3 && Home.Condition.All(v=>v==80);
                 GD.Print($"Smoke escaped={_win} restarted={_restart} death={_death} cancelled={_cancelled} abandoned={abandoned}");
                 _endings=_win&&_restart&&_death&&_cancelled&&abandoned;
                 if(!_endings) { GetTree().Quit(1); return; }
                 GD.Print($"Connected pads: {Input.GetConnectedJoypads().Count}");
+                Activate(2);
+                break;
+            case 114:
+                Shot("base");
+                Activate(1);
+                if(Home.RepairSpent!=100 || Home.Condition.Any(v=>v!=100)) { GetTree().Quit(1); return; }
+                GD.Print("M3 ledger=True wear=True repair=True");
                 Press(Key.Escape);
                 break;
         }
-        if(_frame>=111)
+        if(_frame is >=111 and <114) return;
+        if(_frame>=114)
         {
             if(_frame>350) { GD.PrintErr("Drill timeout"); GetTree().Quit(1); return; }
             TestDevice(Shot);
@@ -239,6 +273,11 @@ public partial class Game
         for (int i=0;i<55 && Screen==Page.Play;i++)
         {
             if (_frame == 26) { Advance(new(default,N.UnitY,false)); continue; }
+            if(Match.Tick<185)
+            {
+                Advance(new(Match.Tick<88?N.UnitX:N.Zero,N.UnitY,true));
+                continue;
+            }
             var gate=Match.Gates[0];
             var foe=Match.Enemies.MinBy(e=>N.DistanceSquared(e.Foot,Match.Player));
             var move=gate.Contains(Match.Player)?N.Zero:gate.Center-Match.Player;

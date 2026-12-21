@@ -38,7 +38,7 @@ public partial class Hud
 
     private Rect2 SheetRow(int i)=>Game.Clock.Top switch {
         Sheet.Map=>new(662,827,596,68),
-        Sheet.Bag=>new(540,340+i*78,840,67),
+        Sheet.Bag or Sheet.Filter=>new(540,324+i*74,840,63),
         Sheet.Shop=>new(540,358+i*108,840,85),
         _=>new(475,355+i*111,970,93)
     };
@@ -47,7 +47,7 @@ public partial class Hud
     {
         var panel=Game.Clock.Top;
         string title=panel switch {
-            Sheet.Map=>"街区地图",Sheet.Bag=>"随身物资",Sheet.Shop=>"投影商店",
+            Sheet.Filter=>"自动拾取规则",Sheet.Map=>"街区地图",Sheet.Bag=>"随身物资",Sheet.Shop=>"投影商店",
             Sheet.Evolution=>"回声铃   /   武器进化",_=>"等级提升   /   三选一"
         };
         Box(394,132,1132,810,new Color("091126fa"));
@@ -56,7 +56,7 @@ public partial class Hud
         Text(Game.Clock.Rate==0?"暂停   0×":"缓行   0.7×",1220,220,26,_amber,true);
         if(panel==Sheet.Map)
         {
-            Text("青色  可用通道     /     黄色  玩家     /     紫色  补给箱",475,286,24,_sub);
+            Text("青色 通道    /    黄色 玩家    /    紫色 箱子    /    红色 遗物    /    白色 资源",475,286,24,_sub);
             V Project(System.Numerics.Vector2 point)=>new V(960,554)+Game.G(point)*.34f;
             Box(579,309,762,490,new Color("182741"));
             for(int j=-2;j<=2;j++)
@@ -76,17 +76,35 @@ public partial class Hud
                 DrawArc(p,28,0,Mathf.Tau,40,gate.Closed?_red:_teal,3);
                 Text(gate.Name,p.X-9,p.Y+8,23,_white,true);
             }
-            foreach(var v in r.Chests) DrawCircle(Project(v),7,_violet);
+            if(!r.Stranded) foreach(var s in r.Sites)
+            {
+                if(s.Ready>r.Tick || s.Kind==Source.Enemy) continue;
+                DrawCircle(Project(s.At),s.Kind==Source.Chest?7:4,s.Kind==Source.Chest?_violet:s.Id==2?_red:_white);
+            }
             DrawCircle(Project(r.Player),10,_amber);
             Option(0,"返回街区");
             return;
         }
-        if(panel==Sheet.Bag)
+        if(panel==Sheet.Filter)
+        {
+            var f=r.Filter;
+            string[] labels=["无","铁料","木料","铁料和木料"];
+            Text("只自动收基础材料，黑名单优先。稀有和装备始终手选。",540,291,23,_teal);
+            Option(0,"自动收取材料",f.Materials?"开启":"关闭");
+            Option(1,"自动负重上限",f.Limit.ToString());
+            Option(2,"每种材料数量上限",f.MaxCount.ToString());
+            Option(3,"白名单",labels[f.White]);
+            Option(4,"黑名单",labels[f.Black]);
+            Option(5,"高亮预设",f.Highlight==12?"稀有和装备":f.Highlight==31?"全部":"无");
+            Option(6,"返回背包");
+        }
+        else if(panel==Sheet.Bag)
         {
             var b=r.Bag;
             Text($"普通 {b.Used(false)}/16    安全 {b.Used(true)}/4    重量 {b.Weight}/100     左右切换  ·  {(Game.SafeSide?"安全 → 普通":"普通 → 安全")}",540,298,24,_teal);
             for(int i=0;i<5;i++) Option(i,Pack.Items[i].Name,$"{b.Normal[i]}    /    {b.Safe[i]}");
-            Option(5,"返回街区");
+            Option(5,"自动拾取规则");
+            Option(6,"返回街区");
         }
         else if(panel==Sheet.Shop)
         {
@@ -110,7 +128,7 @@ public partial class Hud
             }
             if(Game.PanelRows>r.Offers.Count) Option(r.Offers.Count,"刷新选项","5 金币");
         }
-        Text(Game.Notice!=""?Game.Notice:Game.Pad?"方向键选择    A 确认    Menu 设置":"方向键选择    Enter 确认    Esc 设置",540,885,24,_amber);
+        Text(Game.Notice!=""?Game.Notice:panel==Sheet.Bag?(Game.Pad?"A 转移   X 丢弃一件   B 返回":"Enter 转移    Backspace 丢弃一件    Tab 返回"):Game.Pad?"方向键选择    A 确认    Menu 设置":"方向键选择    Enter 确认    Esc 设置",540,885,24,_amber);
     }
 
     private void SkillBar(Run r)
@@ -131,7 +149,7 @@ public partial class Hud
         }
         if(r.Motion.Empowered) Text("强化就绪",1380,885,24,_teal,true);
         if(r.Combo>=4) Text($"{r.Combo} 连击",1710,885,24,_amber,true);
-        Slot(0,Game.Pad?"LT":"Q",r.Kit!.Q==Technique.Blink?"瞬步":"脉冲",r.QReady-r.Tick,r.Motion.Stamina>=15);
+        Slot(0,Game.Pad?"LT":"Q",r.Kit!.Q==Technique.Blink?"瞬步":"脉冲",r.QReady-r.Tick,r.Motion.Stamina>=15*Pack.Multipliers(r.Bag.Weight).Cost);
         Slot(1,Game.Pad?"RT":"E",SupportName(r.ESlot),r.EReady-r.Tick,r.ESlot!=Support.None);
         Slot(2,Game.Pad?"Y":"R",r.Close?"破阵":"星链",r.RReady-r.Tick,r.Motion.Energy==100);
         Slot(3,Game.Pad?"X":"1","药品 ×"+r.Bag.Normal[4],r.Medical,r.Bag.Normal[4]>0 && r.Hp<100);

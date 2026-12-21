@@ -6,12 +6,12 @@ using V=System.Numerics.Vector2;
 namespace Overlap.Core;
 
 // 所有系统只读同一个 60 Hz 步进。保留小数余量，菜单切换不重置时钟。
-public enum Panel { Bag, Map, Shop, Upgrade, Evolution, Settings }
+public enum Panel { Bag, Filter, Map, Shop, Upgrade, Evolution, Settings }
 public sealed class SessionClock
 {
     private readonly List<Panel> _stack=[];
     public Panel? Top => _stack.Count==0?null:_stack[^1];
-    public int Rate => _stack.Count==0?10:_stack.All(p=>p is Panel.Bag or Panel.Map)?7:0;
+    public int Rate => _stack.Count==0?10:_stack.All(p=>p is Panel.Bag or Panel.Filter or Panel.Map)?7:0;
     private int _tenths;
     public bool Open(Panel panel,bool busy=false)
     {
@@ -189,7 +189,7 @@ public sealed partial class Run
         if(_stun==18 || Motion.Dodging || input.Q || input.E || input.R)
         {
             if(Busy) Hint("交互已取消");
-            Search=Medical=0;_working=null;
+            StopGather();Medical=0;
             return;
         }
         if(input.Heal && !Busy)

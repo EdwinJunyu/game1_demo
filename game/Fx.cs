@@ -38,7 +38,39 @@ public partial class Fx : Node2D
         }
         if(r.Kit!=null)
         {
-            foreach(var box in r.Chests)
+            if(!r.Stranded) foreach(var s in r.Sites)
+            {
+                if(s.Ready>r.Tick || s.Kind==Source.Chest) continue;
+                var a=G(s.At);
+                if((p-a).LengthSquared()>540*540) continue;
+                Color c=s.Id switch {0=>new Color("9bd5ff"),1=>Amber,2=>Red,3=>new Color("ca94ff"),_=>Teal};
+                DrawRect(new Rect2(a+new V(-8,-2),new(16,4)),new Color("090c1f"));
+                if(s.Breakable)
+                {
+                    for(int i=0;i<3;i++)
+                    {
+                        V offset=a+new V(i*6-9,-12+(i%2)*4);
+                        DrawRect(new Rect2(offset,new(5,12)),c);
+                        DrawRect(new Rect2(offset,new(5,2)),Colors.White);
+                    }
+                    if(s.Hits>0) DrawLine(a+new V(-9,3),a+new V(-9+4*s.Hits,3),c,2);
+                }
+                else if(s.Id==4)
+                {
+                    DrawRect(new Rect2(a-new V(2,12),new(4,12)),c);
+                    DrawRect(new Rect2(a-new V(6,8),new(12,4)),c);
+                }
+                else
+                {
+                    float dy=1.5f*Mathf.Sin(r.Tick*.06f+a.X);
+                    var b=a+new V(0,-7+dy);
+                    DrawColoredPolygon([b+V.Up*7,b+V.Right*6,b+V.Down*7,b+V.Left*6],c);
+                    DrawLine(b+V.Up*4,b+V.Left*3,Colors.White,1.5f);
+                }
+                if((r.Filter.Highlight&(1<<s.Id))!=0)
+                    DrawArc(a-new V(0,7),12,0,Mathf.Tau,12,new Color(c,.8f),1);
+            }
+            if(!r.Stranded) foreach(var box in r.Chests)
             {
                 V at=G(box);
                 DrawRect(new Rect2(at-new V(11,15),new V(22,16)),new Color("17122e"));

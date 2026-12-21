@@ -18,7 +18,7 @@ static class SessionChecks
         {
             c.Open(p);
             int ticks=Enumerable.Range(0,600).Count(_=>c.Pulse());
-            check(ticks==(p is Panel.Bag or Panel.Map?420:0),p+" 600 次心跳 "+ticks);
+            check(ticks==(p is Panel.Bag or Panel.Filter or Panel.Map?420:0),p+" 600 次心跳 "+ticks);
             c.Back();
         }
         check(Pack.Items.Select(it=>it.Id).Distinct().Count()==5 && Pack.Items.All(it=>it.Stack>0 && it.Weight>0),"E01 物品 ID 和重量合法");

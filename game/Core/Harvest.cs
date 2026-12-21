@@ -39,6 +39,8 @@ public sealed partial class Run
     public bool DirectSafe;
     public float Distance { get; private set; }
     public int GatherStarts { get; private set; }
+    public double GatherSeconds { get; private set; }
+    private double _gatherStart;
     public int GatherTicks { get; private set; }
     private Random _drops=null!;
     private Pickup? _working;
@@ -138,7 +140,7 @@ public sealed partial class Run
         if(n>0)
         {
             Acquired.Add(new(Tick,Pack.Items[id].Id,from,n,safe,Bag.Weight));
-            Note($"拾取 {Pack.Items[id].Name} ×{n}");
+            Note($"{(auto?"自动拾取":"拾取")} {Pack.Items[id].Name} ×{n}");
         }
         return n;
     }
@@ -165,18 +167,25 @@ public sealed partial class Run
         return done;
     }
 
+    private void StopGather()
+    {
+        if(Search>0) GatherSeconds+=_wall-_gatherStart;
+        Search=0;
+        _working=null;
+    }
+
     private void Gather(Controls input,V move)
     {
         var node=input.Activate?Near():null;
-        if(node!=_working) {Search=0;_working=node;}
-        if(node==null || move!=V.Zero && node.Kind!=Source.Herb) { Search=0;_working=null;return; }
+        if(node!=_working) {StopGather();_working=node;}
+        if(node==null || move!=V.Zero && node.Kind!=Source.Herb) { StopGather();return; }
         if(node.Duration>0)
         {
-            if(Search==0) { GatherStarts++;Note("采集开始"); }
+            if(Search==0) { _gatherStart=_wall; GatherStarts++;Note("采集开始"); }
             GatherTicks++;
             if(++Search<node.Duration) return;
         }
-        Search=0;_working=null;
+        StopGather();
         int n=Store(node.Id,node.Count,DirectSafe,node.Kind.ToString());
         if(node.Kind==Source.Chest)
         {

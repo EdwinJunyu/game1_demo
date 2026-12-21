@@ -34,6 +34,7 @@ public sealed partial class Run
     public readonly Routes Paths = new();
     private readonly Crowd _crowd = new();
     public readonly Mobility Motion=new();
+    private bool _walking;
     public int KeyboardTicks { get; private set; }
     public int PadTicks { get; private set; }
     public bool Pad { get; private set; }
@@ -143,6 +144,7 @@ public sealed partial class Run
     private void Finish(Ending outcome)
     {
         if (Result != null) return;
+        StopGather();
         Note(outcome.ToString());
         if(Kit!=null) Manifest=Preview(outcome);
         Result = new(Id, outcome, Tick, _wall, Kills, Estimate,
@@ -158,6 +160,12 @@ public sealed partial class Run
         Tick++;
         _wall = wallSeconds;
         var move = input.Move;
+        if(Kit!=null)
+        {
+            if(move!=Vector2.Zero && !_walking) LastAction="移动";
+            _walking=move!=Vector2.Zero;
+            if(input.Sprint && _walking && !Motion.Sprinting) LastAction="尝试冲刺";
+        }
         if (move.LengthSquared() > 1) move = Vector2.Normalize(move);
         Vector2 before=Player;
         Pad=input.Pad;

@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Linq;
 using Overlap.Core;
 
+if(args.Contains("--clock")) { SessionChecks.Clock(); return; }
 if(args.Contains("--timing"))
 {
     Timing.Replay();
@@ -244,4 +245,5 @@ Console.WriteLine($"全开 500 最低可见 {stress.Samples.Min(s=>s.Visible)} �
 Check(stress.Samples.All(s=>s.Visible==500 && s.Active==500) && load.Kills>0 && stress.Hits>0,
       "满载 90 秒持续清怪、受伤并维持同屏负载");
 BattleChecks.Verify(Check);
+SessionChecks.Verify(Check);
 Console.WriteLine($"{checks} checks passed");

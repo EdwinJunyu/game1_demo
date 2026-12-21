@@ -73,6 +73,7 @@ public sealed partial class Run
     public Run(int seed, Schedule plan, int cap = 500, bool combat = true, bool pad = false, Loadout? kit=null)
     {
         Kit=kit;
+        if(kit!=null) Bag.Add(4,2);
         Pad = pad;
         Seed = seed;
         Cap = cap;
@@ -151,7 +152,11 @@ public sealed partial class Run
         Player=Crowd.MovePlayer(City,Enemies,Player,delta,Motion.Dodging);
         if(_trial!=null) _trial.Contact+=Trial.Now-contact;
         Motion.Track(Player,Enemies,Note);
-        if(Kit!=null) Skills(input);
+        if(Kit!=null)
+        {
+            Skills(input);
+            Interact(input,move);
+        }
         if(delta!=Vector2.Zero && Vector2.Dot(Player-before,delta)<delta.LengthSquared()*.2f)
         {
             BlockedTicks++;
@@ -195,7 +200,7 @@ public sealed partial class Run
         {
             bool wasLocked = g.Locked, away = g.Outside > 0;
             int charge = g.Charge;
-            bool start = input.Activate && !Motion.Dodging && move == Vector2.Zero && Locked == null;
+            bool start = input.Activate && !Busy && !input.Q && !Motion.Dodging && move == Vector2.Zero && Locked == null;
             bool success = g.Advance(g.Contains(Player), start, _stun > 0);
             if (charge == 0 && g.Charge > 0) Note(g.Name + " 开始启动");
             if (charge > 0 && _stun == 18) Note(g.Name + " 受击中断");

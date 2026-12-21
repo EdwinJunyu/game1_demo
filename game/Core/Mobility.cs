@@ -103,6 +103,7 @@ public sealed class Mobility
         note("完美闪避");
     }
 
+    public void Restore(int amount)=>_reserve=Math.Min(100*Run.Hz,_reserve+amount*Run.Hz);
     public void Gain(int amount) => Energy=Math.Min(100,Energy+amount);
     public bool SpendEnergy()
     {

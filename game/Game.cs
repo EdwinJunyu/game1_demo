@@ -29,7 +29,7 @@ public partial class Game : Node
     private readonly Fx _fx = new() { ZIndex=5 };
     private readonly Sounds _sounds = new();
     private int _until, _shop = 2;
-    private bool _confirm, _light = true, _moving;
+    private bool _confirm, _light = true, _moving, _connected;
     private static readonly JsonSerializerOptions JsonOptions = new() {
         WriteIndented=true, Converters={new JsonStringEnumConverter()},
         Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
@@ -48,7 +48,9 @@ public partial class Game : Node
             _fx.Free(); _hud.Free(); _sounds.Free();
             return;
         }
-        if (GetWindow().Mode==Window.ModeEnum.Windowed)
+        bool layers=args.Contains("--m1-layers");
+        bool bench=layers || args.Contains("--m1-bench");
+        if (!bench && GetWindow().Mode==Window.ModeEnum.Windowed)
         {
             GetWindow().Size=new Vector2I(1280,720);
             GetWindow().MoveToCenter();
@@ -63,11 +65,22 @@ public partial class Game : Node
         Engine.MaxFps = 120;
         _smoke = OS.GetCmdlineUserArgs().Contains("--smoke");
         if (_smoke) Muted=true;
+        if(bench)
+        {
+            SetProcessInput(false);
+            _bench=new Bench(this,layers,args.Contains("--quick"));
+            Switch(Page.Play);
+            return;
+        }
         Input.JoyConnectionChanged+=Connection;
+        _connected=true;
         Switch(Page.Title);
     }
 
-    public override void _ExitTree()=>Input.JoyConnectionChanged-=Connection;
+    public override void _ExitTree()
+    {
+        if(_connected) Input.JoyConnectionChanged-=Connection;
+    }
 
     private void Connection(long id,bool connected)
     {
@@ -116,7 +129,7 @@ public partial class Game : Node
 
     public override void _Notification(int what)
     {
-        if (!_smoke && what == NotificationApplicationFocusOut && Screen is Page.Play or Page.Confirm)
+        if (_bench==null && !_smoke && what == NotificationApplicationFocusOut && Screen is Page.Play or Page.Confirm)
         {
             _confirm = false;
             Switch(Page.Pause);
@@ -125,6 +138,7 @@ public partial class Game : Node
 
     public override void _PhysicsProcess(double delta)
     {
+        if (_bench!=null) { _bench.Physics(); return; }
         if (_smoke || Screen != Page.Play) return;
 
         // 通过当前画布的逆变换取得鼠标世界位置，枪口与伤害使用同一瞄准向量。
@@ -194,6 +208,7 @@ public partial class Game : Node
 
     public override void _Process(double delta)
     {
+        _bench?.Process();
         if (_smoke) TestFrame();
         if (Screen==Page.Play) PaintWorld();
         _hud.QueueRedraw();
@@ -202,7 +217,8 @@ public partial class Game : Node
     private void PaintWorld()
     {
         float t = Match.Tick / 60f;
-        Map.Follow(G(Match.Player),G(Match.Aim),t,_moving,Zoom);
+        var offset=_bench==null?Vector2.Zero:G(Core.Trial.Camera(Match.Tick)-Match.Player);
+        Map.Follow(G(Match.Player),G(Match.Aim),t,_moving,Zoom,offset);
         for (int i=0;i<Match.Enemies.Count;i++)
         {
             var e=Match.Enemies[i];

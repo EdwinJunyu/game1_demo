@@ -3,10 +3,16 @@ using System.Numerics;
 using System.Linq;
 using Overlap.Core;
 
+if(args.Contains("--timing"))
+{
+    Timing.Replay();
+    return;
+}
+
 int checks = 0;
 void Check(bool ok, string title)
 {
-    if (!ok) throw new Exception(title);
+    if (!ok) { Console.Error.WriteLine("FAIL "+title); Environment.Exit(1); }
     checks++;
     Console.WriteLine("PASS " + title);
 }
@@ -201,4 +207,11 @@ Check(counter.Motion.Energy==25 && counter.Motion.Empowered && counter.Hp==100,"
 for (int i=0;i<5;i++) counter.Step(new(default,Vector2.UnitX,false),0);
 Check(counter.Kills==1 && !counter.Motion.Empowered && counter.Effects.Any(b=>b.Charged),
       "强化下一次贯穿射击消耗增益并秒杀普通影怪");
+
+var stress=new Trial(500,Layer.Navigation);
+var load=Run.Load(stress);
+for (int i=0;i<5400;i++) load.Step(stress.Input(i),i/60d);
+Console.WriteLine($"全开 500 最低可见 {stress.Samples.Min(s=>s.Visible)} 末位置 {load.Player} 击杀 {load.Kills} 命中 {stress.Hits}");
+Check(stress.Samples.All(s=>s.Visible==500 && s.Active==500) && load.Kills>0 && stress.Hits>0,
+      "满载 90 秒持续清怪、受伤并维持同屏负载");
 Console.WriteLine($"{checks} checks passed");

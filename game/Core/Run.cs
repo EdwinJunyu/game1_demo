@@ -62,6 +62,13 @@ public sealed class Run
     private int _stun, _next, _wave, _hunters;
     private double _wall;
     private readonly bool _combat;
+    private Trial? _trial;
+    internal static Run Load(Trial trial)
+    {
+        var run=new Run(1729,Schedule.All[0]) { _trial=trial };
+        trial.Fill(run);
+        return run;
+    }
 
     public Run(int seed, Schedule plan, int cap = 500, bool combat = true)
     {
@@ -127,6 +134,7 @@ public sealed class Run
     public void Step(Controls input, double wallSeconds)
     {
         if (Result != null) return;
+        long stepStart=_trial==null ? 0 : Trial.Now;
         Tick++;
         _wall = wallSeconds;
         var move = input.Move;
@@ -136,7 +144,9 @@ public sealed class Run
         if(Pad) PadTicks++; else KeyboardTicks++;
         if (input.Aim.LengthSquared() > .0001f) Aim = Vector2.Normalize(input.Aim);
         var delta=Motion.Move(input,move,Aim,Player,Enemies,Note);
+        long contact=_trial==null?0:Trial.Now;
         Player=Crowd.MovePlayer(City,Enemies,Player,delta,Motion.Dodging);
+        if(_trial!=null) _trial.Contact+=Trial.Now-contact;
         Motion.Track(Player,Enemies,Note);
         if(delta!=Vector2.Zero && Vector2.Dot(Player-before,delta)<delta.LengthSquared()*.2f)
         {
@@ -158,12 +168,18 @@ public sealed class Run
         _stun = Math.Max(0, _stun - 1);
         if (_combat)
         {
-            if(!Drilling) Spawn();
-            if(Enemies.Count>0) Paths.Update(City,Player);
-            Chase();
-            _crowd.Resolve(City,Enemies,Player,Motion.Ticks>1,true);
+            if(!Drilling && _trial==null) Spawn();
+            Layer stage=_trial?.Stage??Layer.Navigation;
+            long phase=_trial==null?0:Trial.Now;
+            if(stage==Layer.Navigation && Enemies.Count>0) Paths.Update(City,Player);
+            if(_trial!=null && stage==Layer.Navigation) _trial.Nav=Trial.Now-phase;
+            Chase(stage);
+            if(_trial!=null) phase=Trial.Now;
+            _crowd.Resolve(City,Enemies,Player,Motion.Ticks>1,stage>=Layer.Avoidance);
+            if(_trial!=null) { _trial.Contact+=Trial.Now-phase; phase=Trial.Now; }
             if (Hp <= 0) { Finish(Ending.Killed); return; }
-            if (!Drilling && !Motion.Dodging && Tick % 8 == 1) Fire();
+            if (stage>=Layer.Attack && !Drilling && !Motion.Dodging && Tick % 8 == 1) Fire();
+            if(_trial!=null && stage>=Layer.Attack) _trial.Attack+=Trial.Now-phase;
             Effects.RemoveAll(b => Tick - b.Tick >= 9);
         }
 
@@ -180,6 +196,7 @@ public sealed class Run
                 Note(g.Name + (away ? " 离区" : " 返回"));
             if (success) { Finish(Ending.Escaped); return; }
         }
+        _trial?.Record(this,stepStart);
         if (input.Confirm && CanAbandon) Finish(Ending.Abandoned);
     }
 
@@ -217,50 +234,78 @@ public sealed class Run
         if (_hunters > 0) _hunters--; else Pending--;
     }
 
-    private void Chase()
+    private void Chase(Layer stage)
     {
         foreach (var e in Enemies)
         {
             if (e.Flash > 0) e.Flash--;
             if (e.Recover > 0) { e.Recover--; continue; }
-            if (e.Windup > 0)
+            if(stage>=Layer.Attack)
             {
-                if (--e.Windup > 0) continue;
-                e.Recover = Drilling?300:38;
-                if(Motion.Dodging)
-                {
-                    if(City.Trace(e.Foot,Motion.From)==1 && Immunity==0) Motion.Evade(e,Tick,Note);
-                    continue;
-                }
-                if (Immunity > 0 || Vector2.DistanceSquared(Player, e.Target) > 22 * 22 ||
-                    City.Trace(e.Foot,Player)<1) continue;
-                Hp = Math.Max(0, Hp - (e.Hunter ? 25 : 10));
-                Immunity = 52;
-                _stun = 18;
-                Note(e.Hunter ? "追猎者命中" : "影怪命中");
-                continue;
+                long action=_trial==null?0:Trial.Now;
+                bool attacking=TryAttack(e);
+                if(_trial!=null) _trial.Attack+=Trial.Now-action;
+                if(attacking) continue;
             }
-            var delta = Player - e.Foot;
-            if (delta.LengthSquared() < (Drilling?34*34:19*19) && City.Trace(e.Foot,Player)==1)
-            {
-                e.Target = Player;
-                e.Windup = e.Hunter ? 22 : 32;
-                continue;
-            }
-            float speed = e.Hunter ? 127 : 27 + Math.Min(70, Tick / (float)(Hz * 24)) + (Overlap ? 18 : 0);
-            // 开阔处沿直线追踪，受阻后查询共享距离场。
-            if(e.Recheck<=Tick)
-            {
-                e.Detour=City.Trace(e.Foot,Player,Crowd.Radius)<1;
-                e.Recheck=Tick+8;
-            }
-            if(e.Detour) delta=Paths.Next(e.Foot,Player)-e.Foot;
-            e.Direction=delta.LengthSquared()>.001f?Vector2.Normalize(delta):Vector2.Zero;
-            var step=e.Direction*(speed/Hz);
-            var next=City.Slide(e.Foot,step,Crowd.Radius);
-            if(Vector2.DistanceSquared(next,e.Foot)<step.LengthSquared()*.3f) e.Recheck=0;
-            e.Foot=next;
+            MoveEnemy(e,stage);
         }
+    }
+
+    private bool TryAttack(Foe e)
+    {
+        if (e.Windup > 0)
+        {
+            if (--e.Windup > 0) return true;
+            e.Recover = Drilling?300:38;
+            if(Motion.Dodging)
+            {
+                if(City.Trace(e.Foot,Motion.From)==1 && Immunity==0) Motion.Evade(e,Tick,Note);
+                return true;
+            }
+            if (Immunity > 0 || Vector2.DistanceSquared(Player, e.Target) > 22 * 22 ||
+                City.Trace(e.Foot,Player)<1) return true;
+            Hp = Math.Max(0, Hp - (e.Hunter ? 25 : 10));
+            // 压测在每次命中后照常执行受击冷却，血量不足时补满，避免提前结束采样。
+            if(_trial!=null)
+            {
+                _trial.Hits++;
+                if(Hp<=25) Hp=100;
+            }
+            Immunity = 52;
+            _stun = 18;
+            Note(e.Hunter ? "追猎者命中" : "影怪命中");
+            return true;
+        }
+        var delta = Player - e.Foot;
+        if (delta.LengthSquared() < (Drilling?34*34:19*19) && City.Trace(e.Foot,Player)==1)
+        {
+            e.Target = Player;
+            e.Windup = e.Hunter ? 22 : 32;
+            return true;
+        }
+        return false;
+    }
+
+    private void MoveEnemy(Foe e,Layer stage)
+    {
+        var delta=Player-e.Foot;
+        float speed = e.Hunter ? 127 : 27 + Math.Min(70, Tick / (float)(Hz * 24)) + (Overlap ? 18 : 0);
+        // 开阔处沿直线追踪，受阻后查询共享距离场。
+        long navigation=_trial==null?0:Trial.Now;
+        if(stage==Layer.Navigation && e.Recheck<=Tick)
+        {
+            e.Detour=City.Trace(e.Foot,Player,Crowd.Radius)<1;
+            e.Recheck=Tick+8;
+        }
+        if(e.Detour) delta=Paths.Next(e.Foot,Player)-e.Foot;
+        if(_trial!=null && stage==Layer.Navigation) _trial.Nav+=Trial.Now-navigation;
+        e.Direction=delta.LengthSquared()>.001f?Vector2.Normalize(delta):Vector2.Zero;
+        var step=e.Direction*(speed/Hz);
+        long touch=_trial==null?0:Trial.Now;
+        var next=City.Slide(e.Foot,step,Crowd.Radius);
+        if(Vector2.DistanceSquared(next,e.Foot)<step.LengthSquared()*.3f) e.Recheck=0;
+        e.Foot=next;
+        if(_trial!=null) _trial.Contact+=Trial.Now-touch;
     }
 
     private void Fire()

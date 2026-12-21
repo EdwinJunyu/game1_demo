@@ -75,4 +75,4 @@ public enum Ending { Escaped, Killed, Abandoned }
 public record Receipt(Guid Id, Ending Result, int Tick, double WallSeconds,
                       int Kills, int Before, int Score, int DamageDealt, int DamageTaken);
 public record Observation(string Event, int Tick, double WallSeconds, int Points, int Hp,
-                          int Nearby, string Phase, string[] Gates);
+                          string Device, float Stamina, int Energy, int Nearby, string Phase, string[] Gates);

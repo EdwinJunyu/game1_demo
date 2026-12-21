@@ -13,7 +13,7 @@ namespace Overlap;
 
 public partial class Game : Node
 {
-    public enum Page { Title, Play, Pause, Confirm, Result }
+    public enum Page { Title, Play, Pause, Confirm, Result, DrillEnd }
     public Page Screen { get; private set; }
     public Run Match = null!;
     public Street Map = null!;
@@ -21,6 +21,8 @@ public partial class Game : Node
     public readonly int[] Caps = [200,350,500];
     public string Toast = "", Report = "";
     public bool Muted;
+    private readonly PlayerInput _controls=new();
+    public bool Pad=>_controls.Pad;
     public float Zoom = 1;
     private readonly Stopwatch _clock = new();
     private readonly Hud _hud = new();
@@ -61,11 +63,26 @@ public partial class Game : Node
         Engine.MaxFps = 120;
         _smoke = OS.GetCmdlineUserArgs().Contains("--smoke");
         if (_smoke) Muted=true;
+        Input.JoyConnectionChanged+=Connection;
         Switch(Page.Title);
+    }
+
+    public override void _ExitTree()=>Input.JoyConnectionChanged-=Connection;
+
+    private void Connection(long id,bool connected)
+    {
+        if(connected || !Pad || _controls.Device!=id) return;
+        _controls.Disconnect();
+        if(Screen is Page.Play or Page.Confirm)
+        {
+            _confirm=false;
+            Switch(Page.Pause);
+        }
     }
 
     private void Switch(Page page)
     {
+        _controls.Clear();
         Screen = page;
         Selection = 0;
         Input.MouseMode = page == Page.Play ? Input.MouseModeEnum.Hidden : Input.MouseModeEnum.Visible;
@@ -109,13 +126,13 @@ public partial class Game : Node
     public override void _PhysicsProcess(double delta)
     {
         if (_smoke || Screen != Page.Play) return;
-        int Axis(Key pos, Key neg) => (Input.IsPhysicalKeyPressed(pos)?1:0) - (Input.IsPhysicalKeyPressed(neg)?1:0);
-        var move = new N(Axis(Key.D,Key.A),Axis(Key.S,Key.W));
-        _moving = move != N.Zero;
+
         // 通过当前画布的逆变换取得鼠标世界位置，枪口与伤害使用同一瞄准向量。
         var cursor = Num(Map.GetGlobalMousePosition());
         var origin = Match.Player - new N(0,12);
-        Advance(new(move,cursor-origin,Input.IsPhysicalKeyPressed(Key.F),_confirm));
+        var action=_controls.Consume(cursor-origin,_confirm);
+        _moving = action.Move!=N.Zero;
+        Advance(action);
         _confirm = false;
     }
 
@@ -124,13 +141,19 @@ public partial class Game : Node
         var r = Match;
         int hp = r.Hp, kills = r.Kills;
         bool locked = r.Locked != null, stranded = r.Stranded;
+        int rejected=r.Motion.Rejected;
         r.Step(input,_clock.Elapsed.TotalSeconds);
+        if(r.Motion.Rejected!=rejected)
+            Message(r.Motion.Cooldown>0?"闪避冷却中":"体力不足  ·  暂停冲刺");
+        if(r.Motion.Ticks==Mobility.Duration) Sound(8);
+        if(r.Motion.LastPerfect==r.Tick) Sound(9);
         if (r.Tick >= _until) Toast = "";
-        if (r.Hp < hp) { Sound(3); if(r.Gates.Any(g=>g.Charge>0)) Message("受击中断  ·  继续按住 F"); }
+        if (r.Hp < hp) { Sound(3); if(r.Gates.Any(g=>g.Charge>0)) Message(Pad?"受击中断  ·  继续按住 A":"受击中断  ·  继续按住 F"); }
         else if (r.Kills > kills) Sound(2);
         else if (r.Tick % 8 == 1) Sound(0);
         if (r.Locked != null && !locked) { Sound(1); Message("通道已锁定  ·  留在光圈内"); }
         if (r.Stranded && !stranded) Sound(3);
+        if(r.Drilling) { RecordTrial(input); return; }
         if (r.Result == null) return;
         _clock.Stop();
         Switch(Page.Result);
@@ -149,8 +172,10 @@ public partial class Game : Node
             // 每局一份独立文件。只写本地，重复写入不会覆盖已存在的结算。
             string path = Path.Combine(directory,r.Id + ".json");
             var bytes = JsonSerializer.SerializeToUtf8Bytes(new {
-                Version="M0-v0.10", TickRate=Run.Hz, r.Seed, r.Plan, r.Cap,
-                r.Result, r.Events, r.Hp, r.Pending,
+                Version="M1-v0.10", TickRate=Run.Hz, r.Seed, r.Plan, r.Cap,
+                r.Result, r.Events, r.Hp, r.Pending, r.KeyboardTicks, r.PadTicks, r.BlockedTicks, r.LongestBlock,
+                Actions=new {r.Motion.Attempts,r.Motion.Dodges,r.Motion.Crossed,r.Motion.Perfects,
+                             r.Motion.Rejected,r.Motion.SprintTicks,r.Motion.Stamina,r.Motion.Energy},
                 FirstBored=r.Events.Find(e=>e.Event=="首次无聊"),
                 FirstExitIntent=r.Events.Find(e=>e.Event=="首次想撤"),
                 Missing="null 表示未观察到，WallSeconds 含暂停",
@@ -184,11 +209,12 @@ public partial class Game : Node
             Map.Actor(i,G(e.Foot),Match.Tick/11+i,e.Hunter,e.Flash>0);
         }
         Map.EndActors(Match.Enemies.Count);
+        Map.ShowDodge(Match.Motion.Dodging);
         _fx.QueueRedraw();
     }
 
     public int Choices => Screen switch {
-        Page.Title=>6, Page.Pause=>Match.CanAbandon ? 3 : 2, Page.Play=>0, _=>2
+        Page.Title=>7, Page.Pause=>Match.Drilling || Match.CanAbandon ? 3 : 2, Page.Play=>0, _=>2
     };
     public void Activate(int row,int step=1)
     {
@@ -203,17 +229,22 @@ public partial class Game : Node
                 if(row==2) SeedIndex=(SeedIndex+5+step)%5;
                 if(row==3) CapIndex=(CapIndex+3+step)%3;
                 if(row==4) Muted=!Muted;
-                if(row==5) GetTree().Quit();
+                if(row==5) StartDrill();
+                if(row==6) GetTree().Quit();
                 break;
             case Page.Pause:
                 if (row==0) Switch(Page.Play);
                 if (row==1) Muted=!Muted;
-                if (row==2 && Match.CanAbandon) Switch(Page.Confirm);
+                if (row==2 && Match.Drilling) Switch(Page.Title);
+                else if (row==2 && Match.CanAbandon) Switch(Page.Confirm);
                 break;
             case Page.Confirm:
                 // 确认提交到下一个模拟步，优先处理同帧致命攻击。
                 _confirm = row==1 && Match.CanAbandon;
                 Switch(Page.Play);
+                break;
+            case Page.DrillEnd:
+                if(row==0) StartDrill(); else Switch(Page.Title);
                 break;
             case Page.Result:
                 if(row==0) Begin();
@@ -224,6 +255,7 @@ public partial class Game : Node
 
     public override void _Input(InputEvent ev)
     {
+        Key k=_controls.Read(ev,Screen==Page.Play);
         if (ev is InputEventMouseMotion m && Choices>0)
         {
             int i = _hud.Row(m.Position);
@@ -235,8 +267,7 @@ public partial class Game : Node
             if (Screen==Page.Play && b.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
                 Zoom=Mathf.Clamp(Zoom+(b.ButtonIndex==MouseButton.WheelUp?.1f:-.1f),.8f,1.2f);
         }
-        if (ev is not InputEventKey {Pressed:true,Echo:false} key) return;
-        Key k=key.Keycode;
+        if(k==Key.None) return;
         if (k==Key.F11)
         {
             GetWindow().Mode=GetWindow().Mode==Window.ModeEnum.Fullscreen ? Window.ModeEnum.Windowed : Window.ModeEnum.Fullscreen;
@@ -246,7 +277,7 @@ public partial class Game : Node
         {
             if(Screen is Page.Pause or Page.Confirm) Switch(Page.Play);
             else if(Screen==Page.Play) Switch(Page.Pause);
-            else if(Screen==Page.Result) Switch(Page.Title);
+            else if(Screen is Page.Result or Page.DrillEnd) Switch(Page.Title);
             return;
         }
         if (Choices>0)
@@ -256,6 +287,7 @@ public partial class Game : Node
                 Activate(Selection,k==Key.Left?-1:1);
             return;
         }
+        if(Match.Drilling) return;
         if(k==Key.F6 || k==Key.F7)
         {
             Match.Mark(k==Key.F6);

@@ -12,7 +12,59 @@ public partial class Game
     private bool _smoke;
     private int _frame;
     private bool _win, _restart, _death, _cancelled;
-    private string CaptureDir => Path.Combine(OS.GetExecutablePath().GetBaseDir(),"captures");
+    private string CaptureDir => Path.Combine(OS.GetExecutablePath().GetBaseDir(),"captures","M1-smoke");
+    // 走与玩家相同的事件入口。没有模拟驱动、USB 延迟或真实握持。
+    private void TestDevice(Action<string> shot)
+    {
+        bool pad=_devices==1;
+        void KeyEvent(Key key,bool down=true)=>_Input(new InputEventKey { PhysicalKeycode=key,Pressed=down });
+        void Button(JoyButton key,bool down=true)=>_Input(new InputEventJoypadButton {Device=0,ButtonIndex=key,Pressed=down});
+        void Axis(JoyAxis axis,float value)=>_Input(new InputEventJoypadMotion {Device=0,Axis=axis,AxisValue=value});
+        if(Screen==Page.Title)
+        {
+            for(int i=0;i<5;i++)
+                if(pad) Button(JoyButton.DpadDown); else KeyEvent(Key.Down);
+            if(pad) Button(JoyButton.A); else KeyEvent(Key.Enter);
+            if(pad)
+            {
+                Button(JoyButton.Start);
+                Button(JoyButton.B);
+                Axis(JoyAxis.LeftX,.15f);
+                if(_controls.Consume(default,false).Move!=N.Zero || Screen!=Page.Play)
+                { GD.PrintErr("Controller dead zone or pause failed"); GetTree().Quit(1); return; }
+                Axis(JoyAxis.LeftX,1); Axis(JoyAxis.RightY,1);
+            }
+            else KeyEvent(Key.D);
+            return;
+        }
+        if(Screen==Page.DrillEnd)
+        {
+            shot(pad?"pad-summary":"keys-summary");
+            GD.Print($"Drill pad={pad} perfect={PerfectCount}/10 crossed={CrossCount}/10");
+            if(PerfectCount!=10 || CrossCount!=10 || !Report.StartsWith("已保存")) { GetTree().Quit(1); return; }
+            if(++_devices==2) { GetTree().Quit(0); return; }
+            KeyEvent(Key.Escape);
+            return;
+        }
+        if(Screen!=Page.Play || !Match.Drilling) { GetTree().Quit(1); return; }
+        if(Trial==1 && Match.Tick==100) shot(pad?"pad-warning":"keys-warning");
+        if(Trial==1 && Match.Tick==108) shot(pad?"pad-dash":"keys-dash");
+        int steps=Match.Tick switch {0=>100,100=>8,_=>60};
+        for(int i=0;i<steps;i++)
+        {
+            if(Match.Tick is 100 or 101)
+            {
+                if(pad) Button(JoyButton.RightShoulder,Match.Tick==100);
+                else KeyEvent(Key.Space,Match.Tick==100);
+            }
+            var action=_controls.Consume(N.UnitY,false);
+            if(action.Pad!=pad || action.Aim!=N.UnitY) { GD.PrintErr("Device / aim lost"); GetTree().Quit(1); return; }
+            Advance(action);
+        }
+    }
+
+    private bool _endings;
+    private int _devices;
     private void TestFrame()
     {
         void Shot(string key)
@@ -68,10 +120,19 @@ public partial class Game
                 Shot("abandon");
                 bool abandoned=Match.Result is {Result:Ending.Abandoned,Score:0,Before:>0};
                 GD.Print($"Smoke escaped={_win} restarted={_restart} death={_death} cancelled={_cancelled} abandoned={abandoned}");
-                GetTree().Quit(_win&&_restart&&_death&&_cancelled&&abandoned ? 0:1);
-                return;
+                _endings=_win&&_restart&&_death&&_cancelled&&abandoned;
+                if(!_endings) { GetTree().Quit(1); return; }
+                GD.Print($"Connected pads: {Input.GetConnectedJoypads().Count}");
+                Press(Key.Escape);
+                break;
         }
-        if (_frame<26 || _frame>=99 || Screen!=Page.Play) return;
+        if(_frame>=111)
+        {
+            if(_frame>350) { GD.PrintErr("Drill timeout"); GetTree().Quit(1); return; }
+            TestDevice(Shot);
+            return;
+        }
+        if (_frame<26 || Screen!=Page.Play) return;
         for (int i=0;i<55 && Screen==Page.Play;i++)
         {
             if (_frame == 26) { Advance(new(default,N.UnitY,false)); continue; }

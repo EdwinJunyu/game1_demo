@@ -30,8 +30,8 @@ public partial class Hud : Control
                    centerWidth==0?-1:centerWidth,size,c);
     }
     private Rect2 Bounds(int i) => Game.Screen switch {
-        Page.Title=>new(126,492+i*77,520,65),
-        Page.Result=>new(677,653+i*84,566,68),
+        Page.Title=>new(126,471+i*72,520,62),
+        Page.Result or Page.DrillEnd=>new(677,653+i*84,566,68),
         _=>new(677,509+i*86,566,68)
     };
     public int Row(V pos)
@@ -74,20 +74,30 @@ public partial class Hud : Control
             Option(2,"街区种子",Run.Seeds[Game.SeedIndex].ToString());
             Option(3,"敌群上限",Game.Caps[Game.CapIndex].ToString());
             Option(4,"音效",sound);
-            Option(5,"退出游戏");
-            Text("↑ ↓  选择     ← →  切换     Enter  确认     F11  全屏",128,1010,22,_sub);
-            Text("M0   /   0.10",1715,1020,22,_white,true);
+            Option(5,"穿群演练","10 次预警");
+            Option(6,"退出游戏");
+            Text(Game.Pad?"方向键  选择 / 切换     A  确认     B  返回":"↑ ↓  选择     ← →  切换     Enter  确认     F11  全屏",128,1010,22,_sub);
+            Text("M1   /   0.10",1715,1020,22,_white,true);
             return;
         }
         var r=Game.Match;
         PlayHud(r);
         if(Game.Screen==Page.Play) return;
         Box(0,0,1920,1080,new Color("030615bd"));
-        bool result=Game.Screen==Page.Result;
+        bool result=Game.Screen is Page.Result or Page.DrillEnd;
         Box(590,202,740,result?688:640,_plate);
         Box(590,202,740,6,_amber);
         Text("OVERLAP   /   "+r.Plan.Name+"    •    "+r.Seed,677,278,23,_teal,true);
-        if(result)
+        if(Game.Screen==Page.DrillEnd)
+        {
+            Text("演练完成",677,365,54,_teal,true);
+            Text($"完美闪避    {Game.PerfectCount} / 10",677,450,42,_amber,true);
+            Text($"穿群成功    {Game.CrossCount} / 10",677,510,30,_white);
+            Text("热身不计分   ·   最后三次仅够一次闪避",677,562,24,_sub);
+            Text(Game.Report,677,613,22,_sub);
+            Option(0,"再练一次"); Option(1,"返回标题");
+        }
+        else if(result)
         {
             var receipt=r.Result!;
             bool win=receipt.Result==Ending.Escaped;
@@ -96,6 +106,7 @@ public partial class Hud : Control
             Text($"累计击杀  {receipt.Kills}     撤离前持分  {receipt.Before}",677,516,28,_white);
             Text($"生存  {TimeText(r.Tick/60)}     现实耗时  {TimeText((int)receipt.WallSeconds)}",677,564,26,_sub);
             Text(Game.Report,677,614,22,_sub);
+            Text($"闪避 {r.Motion.Dodges}    穿群 {r.Motion.Crossed}    完美 {r.Motion.Perfects}    受阻 {r.BlockedTicks/60f:F1}s",677,852,23,_teal);
             Option(0,"同种子再战"); Option(1,"返回标题");
         }
         else if(Game.Screen==Page.Confirm)
@@ -109,9 +120,11 @@ public partial class Hud : Control
             Text("暂停",677,366,55,_white,true);
             Text($"累计击杀  {r.Kills}    /    可带走  {r.Points} 分",677,438,28,_sub);
             Option(0,"继续行动"); Option(1,"音效",sound);
-            if(r.CanAbandon) Option(2,"放弃并结算",danger:true);
+            if(r.Drilling) Option(2,"结束演练");
+            else if(r.CanAbandon) Option(2,"放弃并结算",danger:true);
             else Text("F2  店铺三态       F3  光影       滚轮  缩放",677,747,23,_sub);
-            Text("F6  首次无聊       F7  首次想撤",677,795,23,_sub);
+            if(r.Drilling) Text("金圈出现时闪避   ·   穿过敌群",677,795,23,_sub);
+            else Text(Game.Pad?"RB  闪避      LB  冲刺      A  启动      Menu  暂停":"空格  闪避    Shift  冲刺    F6 / F7  标记",677,795,23,_sub);
         }
     }
 
@@ -122,14 +135,28 @@ public partial class Hud : Control
             var c=new Color(_red,(r.Immunity-38)*.015f);
             Box(0,0,1920,1080,c);
         }
-        Box(40,38,412,144,_plate);
-        Box(40,38,6,144,_teal);
+        Box(40,38,412,214,_plate);
+        Box(40,38,6,214,_teal);
         Text("生命",66,85,25,_white,true);
         Text($"{r.Hp} / 100",145,85,25,_white,true);
         Text($"击杀  {r.Kills}",302,85,22,_sub);
         for(int i=0;i<20;i++) Box(68+i*18,102,16,13,r.Hp>i*5 ? (r.Hp<=30?_red:_teal):new Color("2e3550"));
         Text($"可带走  {r.Points}",67,157,24,_amber,true);
         Text($"失败损失  {r.Points}",252,157,23,_red);
+        var action=r.Motion;
+        Color stamina=action.Stamina<Mobility.Price?_red:_amber;
+        Box(68,176,356,8,new Color("36425b"));
+        Box(68,176,3.56f*action.Stamina,8,stamina);
+        for(int i=1;i<=3;i++) Box(67+i*3.56f*Mobility.Price,175,3,10,_ink);
+        string skill=action.Dodging?"闪避中":action.Sprinting?"冲刺中":action.Cooldown>0?"冷却中":Game.Pad?"RB 闪避":"空格 闪避";
+        Text($"体力 {(int)action.Stamina}",67,225,22,stamina,true);
+        Text(skill,180,225,22,_white);
+        Text($"能量 {action.Energy}",302,225,22,_teal);
+        if(r.Tick-action.LastPerfect<42)
+        {
+            Box(809,151,302,58,_plate);
+            Text("完美闪避   +25",809,191,27,_teal,true,302);
+        }
         // 将时钟与重叠时间并排，保留开局店招的完整轮廓。
         Box(724,32,472,78,_plate);
         Text(TimeText(r.Tick/60),724,85,43,_white,true,184);
@@ -153,21 +180,34 @@ public partial class Hud : Control
             if(next!=null) Beacon(next,r,_teal,false);
         }
         var g=r.Locked??r.Gates.FirstOrDefault(e=>!e.Closed&&e.Contains(r.Player));
-        if(r.Stranded) Banner("绝境生存   /   已无法撤离   ·   Esc 可放弃并结算",_red);
+        if(r.Drilling)
+        {
+            Box(1440,38,440,126,_plate);
+            string stage=Game.Trial==0?"热身  /  无攻击":(Game.Trial>=8?"低体力":"预警攻击")+$"   {Game.Trial} / 10";
+            Text(stage,1466,88,29,_amber,true);
+            Text($"完美  {Game.PerfectCount}     穿群  {Game.CrossCount}",1466,137,25,_white);
+            string key=Game.Pad?"RB":"空格";
+            string hint=Game.Trial==0?$"向右移动，按 {key} 穿过敌群":r.Tick<73?"向右顶住敌群，等待攻击圈变金":r.Tick<98?"攻击即将落下，等金色提示":
+                r.Tick<105?$"现在按 {key} 闪避":r.Motion.Perfects>0?"完美闪避！":r.Hp<100?"受到攻击   ·   下一次再试":"已避开   ·   试着再晚一点";
+            Banner(hint,r.Tick is >=98 and <105?_amber:_white);
+        }
+        else if(r.Stranded) Banner($"绝境生存   /   已无法撤离   ·   {(Game.Pad?"Menu":"Esc")} 可放弃并结算",_red);
         else if(g!=null)
         {
             string line=g.Locked?(g.Closed?"超时坚守":"已锁定")+"   /   坚守剩余 "+Math.Ceiling((Gate.HoldTicks-g.Held)/60d)+" 秒":
-                "原地按住 F 启动   /   "+((Gate.StartTicks-g.Charge)/60f).ToString("0.0")+" 秒";
+                (Game.Pad?"原地按住 A 启动   /   ":"原地按住 F 启动   /   ")+((Gate.StartTicks-g.Charge)/60f).ToString("0.0")+" 秒";
             if(g.Outside>0) line+= !g.Closed && g.Outside<=300 ? $"   ·   离区宽限 {Math.Ceiling(5-g.Outside/60d)} 秒":"   ·   进度衰减";
             Banner(line,g.Outside>0?_red:_amber);
             Box(561,1000,798*(g.Locked?(float)g.Held/Gate.HoldTicks:(float)g.Charge/Gate.StartTicks),6,_teal);
         }
         else if(r.Tick<900)
-            Banner("WASD 移动    鼠标瞄准 · 自动开火    寻找撤离光圈",_white);
-        if(Game.Toast!="") {Box(40,194,412,54,_plate);Text(Game.Toast,40,230,22,_amber,true,412);}
-        Text("Esc   暂停",47,1033,24,_white,true);
+            Banner(Game.Pad?"左杆移动   右杆瞄准   RB 闪避   LB 冲刺   A 启动":
+                   "WASD 移动   鼠标瞄准   空格闪避   Shift 冲刺   F 启动",_white);
+        if(Game.Toast!="") {Box(40,264,412,54,_plate);Text(Game.Toast,40,300,22,_amber,true,412);}
+        Text(Game.Pad?"Menu   暂停":"Esc   暂停",47,1033,24,_white,true);
         if(Game.Screen!=Page.Play) return;
-        var target=GetViewport().GetMousePosition();
+        var target=Game.Pad?Game.Map.GetCanvasTransform()*(G(r.Player)-new V(0,12)+G(r.Aim)*86):
+                     GetViewport().GetMousePosition();
         for(int i=0;i<4;i++)
         {
             var d=V.FromAngle(i*Mathf.Pi/2);

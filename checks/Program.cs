@@ -167,4 +167,38 @@ foreach(int seed in Run.Seeds)
     instance.Paths.Update(instance.City,instance.Player);
     Check(instance.Gates.All(g=>instance.Paths.Reachable(g.Center)), $"双出口中心可达 {seed}");
 }
+
+for(int trial=0;trial<=10;trial++)
+{
+    var drill=Run.Drill(trial);
+    for(int i=0;i<168;i++) drill.Step(new(Vector2.UnitX,Vector2.UnitY,false,Dodge:i==100),i/60d);
+    Check(drill.Hp==100 && drill.Motion.Crossed==1 && drill.Motion.Perfects==(trial==0?0:1) &&
+          drill.BlockedTicks>=70 && drill.Player.X>65,$"穿群试次 {trial} 完美/阻挡/无伤");
+}
+var early=Run.Drill(1);
+for(int i=0;i<120;i++) early.Step(new(Vector2.UnitX,Vector2.UnitY,false,Dodge:i==91),0);
+Check(early.Motion.Perfects==0 && early.Hp==100,"过早离圈不给完美奖励");
+var lateDodge=Run.Drill(1);
+for(int i=0;i<120;i++) lateDodge.Step(new(default,default,false,Dodge:i==106),0);
+Check(lateDodge.Motion.Perfects==0 && lateDodge.Hp==90,"迟到的闪避不回滚伤害");
+var low=Run.Drill(10);
+for(int i=0;i<120;i++) low.Step(new(Vector2.UnitX,Vector2.UnitY,false,Dodge:i==100,Sprint:i<80),0);
+Check(low.Motion.Rejected==1 && low.Motion.Dodges==0 && low.Hp==90,"围堵时冲刺耗尽体力会拒绝闪避");
+var recover=new Run(1729,Schedule.All[0],combat:false);
+for(int i=0;i<120;i++) recover.Step(new(Vector2.UnitX,default,false,Sprint:true),0);
+Check(recover.Player.X>340 && recover.Motion.Stamina==52,"冲刺速度和精确消耗");
+for(int i=0;i<210;i++) recover.Step(default,0);
+Check(recover.Motion.Stamina==100,"冲刺后延时恢复体力");
+var evadeWall=new Run(1729,Schedule.All[0],combat:false);
+evadeWall.SetStore(0);
+for(int i=0;i<12;i++) evadeWall.Step(new(-Vector2.UnitY,default,false,Dodge:i==0),0);
+Check(evadeWall.Player.Y==-46 && evadeWall.Motion.Dodges==1,"闪避不能穿墙");
+var counter=new Run(1729,Schedule.All[0],3);
+counter.Enemies.AddRange([new(new(0,-16)){Windup=4},new(new(0,16)){Windup=5},
+                          new(new(110,0)){Recover=30}]);
+for(int i=0;i<12;i++) counter.Step(new(Vector2.UnitX,Vector2.UnitX,false,Dodge:i==0),0);
+Check(counter.Motion.Energy==25 && counter.Motion.Empowered && counter.Hp==100,"同次闪避多判定只奖励一次");
+for (int i=0;i<5;i++) counter.Step(new(default,Vector2.UnitX,false),0);
+Check(counter.Kills==1 && !counter.Motion.Empowered && counter.Effects.Any(b=>b.Charged),
+      "强化下一次贯穿射击消耗增益并秒杀普通影怪");
 Console.WriteLine($"{checks} checks passed");

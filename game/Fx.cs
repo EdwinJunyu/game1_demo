@@ -41,7 +41,11 @@ public partial class Fx : Node2D
             if(e.Windup<=0) continue;
             var target=G(e.Target);
             DrawCircle(target,22,new Color("ff304838"));
-            DrawArc(target,22,0,Mathf.Tau,48,Red,1);
+            bool perfect=e.Windup<=Mobility.PerfectWindow;
+            DrawArc(target,22,0,Mathf.Tau,48,perfect?Amber:Red,perfect?2:1);
+            var warning=G(e.Foot)-new V(0,e.Hunter?49:32);
+            DrawRect(new Rect2(warning-new V(1,8),new(2,6)),perfect?Amber:Red);
+            DrawCircle(warning,1,perfect?Amber:Red);
             DrawArc(target,22*e.Windup/(e.Hunter?22f:32f),0,Mathf.Tau,48,Amber,1);
         }
         foreach(var b in r.Effects)
@@ -58,8 +62,30 @@ public partial class Fx : Node2D
             }
             else if (a>.5f)
             {
-                DrawLine(start+(G(b.End)-start).Normalized()*12,G(b.End),new Color(Teal,(a-.5f)*1.45f),1);
+                var beam=(G(b.End)-start).Normalized();
+                if(b.Charged) DrawLine(start,G(b.End),new Color(Teal,.35f*a),10);
+                DrawLine(start+beam*12,G(b.End),new Color(b.Charged?Amber:Teal,(a-.5f)*1.45f),b.Charged?3:1);
                 DrawCircle(start+(G(b.End)-start).Normalized()*14,a*3,Amber);
+            }
+        }
+        if(r.Motion.Dodging)
+        {
+            V from=G(r.Motion.From);
+            for(int i=0;i<5;i++)
+            {
+                V d=new(0,-4-4*i);
+                DrawLine(from+d+(p-from)*(.1f*(i%3)),p+d,new Color(Teal,.42f+i*.1f),i%2==0?2:1);
+            }
+            DrawArc(p-new V(0,13),18,0,Mathf.Tau,36,Teal,1);
+        }
+        int since=r.Tick-r.Motion.LastPerfect;
+        if(since>=0 && since<22)
+        {
+            DrawArc(G(r.Motion.From),18+since*2,0,Mathf.Tau,48,new Color(Teal,1-since/22f),2);
+            for(int i=0;i<12;i++)
+            {
+                V dir=V.FromAngle(i*Mathf.Tau/12);
+                DrawLine(G(r.Motion.From)+dir*(18+since*2),G(r.Motion.From)+dir*(27+since*2),new Color(Amber,1-since/22f),1);
             }
         }
         // 玩家高亮始终在前景上方，密集人群中保留位置参照。

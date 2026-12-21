@@ -16,8 +16,9 @@ public sealed class Foe(Vector2 foot, bool hunter = false)
     public Vector2 Direction;
 }
 
-public readonly record struct Controls(Vector2 Move, Vector2 Aim, bool Activate, bool Confirm = false);
-public readonly record struct Burst(Vector2 At, Vector2 End, int Tick, bool Hit);
+public readonly record struct Controls(Vector2 Move, Vector2 Aim, bool Activate, bool Confirm = false,
+                                       bool Dodge = false, bool Sprint = false, bool Pad = false);
+public readonly record struct Burst(Vector2 At, Vector2 End, int Tick, bool Hit, bool Charged=false);
 
 public sealed class Run
 {
@@ -31,6 +32,10 @@ public sealed class Run
     public StreetPlan City { get; private set; } = StreetPlan.Open;
     public readonly Routes Paths = new();
     private readonly Crowd _crowd = new();
+    public readonly Mobility Motion=new();
+    public int KeyboardTicks { get; private set; }
+    public int PadTicks { get; private set; }
+    public bool Pad { get; private set; }
     public int BlockedTicks { get; private set; }
     public int LongestBlock { get; private set; }
     private int _blocked;
@@ -74,6 +79,22 @@ public sealed class Run
         Note("出发");
     }
 
+    public bool Drilling { get; private set; }
+
+    public static Run Drill(int trial)
+    {
+        // 独立演练。冻结陪练的追踪和普攻，保留真实移动、接触、前摇、落击和闪避。
+        var r=new Run(Seeds[0],Schedule.All[0],8) { Drilling=true };
+        for(int i=0;i<8;i++)
+        {
+            float angle=i*MathF.Tau/8;
+            r.Enemies.Add(new(new Vector2(MathF.Cos(angle),MathF.Sin(angle))*18)
+                          {Recover=i==0 && trial!=0 ? 72 : 300});
+        }
+        if(trial>=8) r.Motion.PrimeLow();
+        return r;
+    }
+
     public bool SetStore(int state)
     {
         if(state==0 && (StreetPlan.Door.Inside(Player,Crowd.PlayerRadius) ||
@@ -90,6 +111,7 @@ public sealed class Run
     }
 
     private void Note(string label) => Events.Add(new(label, Tick, _wall, Points, Hp,
+        Pad?"手柄":"键鼠",Motion.Stamina,Motion.Energy,
         Enemies.Count(e => Vector2.DistanceSquared(e.Foot, Player) < 160 * 160), Phase,
         Gates.Select(g => $"{g.Name} {(g.Known ? "已知" : "未知")} {(g.Closed ? "关闭" : "开放")} {(g.Locked ? "锁定" : "未锁")} 启动{g.Charge} 坚守{g.Held} 距离{Vector2.Distance(Player, g.Center):0}").ToArray()));
 
@@ -110,15 +132,18 @@ public sealed class Run
         var move = input.Move;
         if (move.LengthSquared() > 1) move = Vector2.Normalize(move);
         Vector2 before=Player;
-        var delta=move*(108f/Hz);
-        Player=Crowd.MovePlayer(City,Enemies,Player,delta,false);
+        Pad=input.Pad;
+        if(Pad) PadTicks++; else KeyboardTicks++;
+        if (input.Aim.LengthSquared() > .0001f) Aim = Vector2.Normalize(input.Aim);
+        var delta=Motion.Move(input,move,Aim,Player,Enemies,Note);
+        Player=Crowd.MovePlayer(City,Enemies,Player,delta,Motion.Dodging);
+        Motion.Track(Player,Enemies,Note);
         if(delta!=Vector2.Zero && Vector2.Dot(Player-before,delta)<delta.LengthSquared()*.2f)
         {
             BlockedTicks++;
             LongestBlock=Math.Max(LongestBlock,++_blocked);
         }
         else _blocked=0;
-        if (input.Aim.LengthSquared() > .0001f) Aim = Vector2.Normalize(input.Aim);
 
         // 顺序固定为关门、伤害与死亡、撤离进度、放弃确认。迟到的操作不能覆盖结果。
         foreach (var g in Gates)
@@ -133,12 +158,12 @@ public sealed class Run
         _stun = Math.Max(0, _stun - 1);
         if (_combat)
         {
-            Spawn();
+            if(!Drilling) Spawn();
             if(Enemies.Count>0) Paths.Update(City,Player);
             Chase();
-            _crowd.Resolve(City,Enemies,Player,false,true);
+            _crowd.Resolve(City,Enemies,Player,Motion.Ticks>1,true);
             if (Hp <= 0) { Finish(Ending.Killed); return; }
-            if (Tick % 8 == 1) Fire();
+            if (!Drilling && !Motion.Dodging && Tick % 8 == 1) Fire();
             Effects.RemoveAll(b => Tick - b.Tick >= 9);
         }
 
@@ -146,7 +171,7 @@ public sealed class Run
         {
             bool wasLocked = g.Locked, away = g.Outside > 0;
             int charge = g.Charge;
-            bool start = input.Activate && move == Vector2.Zero && Locked == null;
+            bool start = input.Activate && !Motion.Dodging && move == Vector2.Zero && Locked == null;
             bool success = g.Advance(g.Contains(Player), start, _stun > 0);
             if (charge == 0 && g.Charge > 0) Note(g.Name + " 开始启动");
             if (charge > 0 && _stun == 18) Note(g.Name + " 受击中断");
@@ -201,7 +226,12 @@ public sealed class Run
             if (e.Windup > 0)
             {
                 if (--e.Windup > 0) continue;
-                e.Recover = 38;
+                e.Recover = Drilling?300:38;
+                if(Motion.Dodging)
+                {
+                    if(City.Trace(e.Foot,Motion.From)==1 && Immunity==0) Motion.Evade(e,Tick,Note);
+                    continue;
+                }
                 if (Immunity > 0 || Vector2.DistanceSquared(Player, e.Target) > 22 * 22 ||
                     City.Trace(e.Foot,Player)<1) continue;
                 Hp = Math.Max(0, Hp - (e.Hunter ? 25 : 10));
@@ -211,7 +241,7 @@ public sealed class Run
                 continue;
             }
             var delta = Player - e.Foot;
-            if (delta.LengthSquared() < 19 * 19 && City.Trace(e.Foot,Player)==1)
+            if (delta.LengthSquared() < (Drilling?34*34:19*19) && City.Trace(e.Foot,Player)==1)
             {
                 e.Target = Player;
                 e.Windup = e.Hunter ? 22 : 32;
@@ -238,18 +268,22 @@ public sealed class Run
         // 枪口与目标都按脚底向上偏移 12 px。射线贯穿，特效关闭不影响命中。
         var origin = Player - new Vector2(0, 12);
         float range=365*City.Trace(Player,Player+Aim*365);
-        Effects.Add(new(origin, origin + Aim * range, Tick, false));
+        bool boost=Motion.TakeBoost();
+        float width=boost?22:12;
+        Effects.Add(new(origin, origin + Aim * range, Tick, false,boost));
         for (int i = Enemies.Count - 1; i >= 0; i--)
         {
             var e = Enemies[i];
             var offset = e.Foot - Player;
             float along = Vector2.Dot(offset, Aim);
-            if (along < -4 || along > range || (offset - along * Aim).LengthSquared() > 12 * 12) continue;
+            if (along < -4 || along > range || (offset - along * Aim).LengthSquared() > width * width) continue;
             e.Flash = 4;
             Effects.Add(new(e.Foot - new Vector2(0, 12), Aim, Tick, true));
             if (e.Hunter) continue;
-            Damage++;
-            if (--e.Life > 0) continue;
+            int amount=boost?2:1;
+            Damage+=Math.Min(amount,e.Life);
+            e.Life-=amount;
+            if (e.Life > 0) continue;
             Kills++;
             Points++;
             Enemies.RemoveAt(i);

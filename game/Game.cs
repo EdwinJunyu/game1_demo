@@ -263,6 +263,7 @@ public partial class Game : Node
         }
         if(k==Key.F2)
         {
+            if(!Match.SetStore((_shop+1)%3)) { Message("门口有人，暂时无法关门"); return; }
             Map.SetStore(_shop=(_shop+1)%3);
             Message(new[]{"关门","营业","里东京投影"}[_shop]);
             Sound(5+_shop);

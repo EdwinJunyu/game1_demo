@@ -11,6 +11,9 @@ public sealed class Foe(Vector2 foot, bool hunter = false)
     public readonly bool Hunter = hunter;
     public int Windup, Recover, Flash;
     public int Life = 2;
+    public int Recheck;
+    public bool Detour;
+    public Vector2 Direction;
 }
 
 public readonly record struct Controls(Vector2 Move, Vector2 Aim, bool Activate, bool Confirm = false);
@@ -25,6 +28,12 @@ public sealed class Run
     public readonly int Seed, Cap;
     public readonly Schedule Plan;
     public readonly Gate[] Gates;
+    public StreetPlan City { get; private set; } = StreetPlan.Open;
+    public readonly Routes Paths = new();
+    private readonly Crowd _crowd = new();
+    public int BlockedTicks { get; private set; }
+    public int LongestBlock { get; private set; }
+    private int _blocked;
     public readonly List<Foe> Enemies = [];
     public readonly List<Observation> Events = [];
     public readonly List<Burst> Effects = [];
@@ -59,7 +68,19 @@ public sealed class Run
         int side = _random.Next(2) == 0 ? -1 : 1;
         Gates = [new("A", new(side * _random.Next(430, 850), _random.Next(220, 510)), plan.First),
                  new("B", new(-side * _random.Next(430, 850), -_random.Next(220, 510)), plan.Last)];
+        foreach(var g in Gates)
+            if (!City.Fits(g.Center,10))
+                Gates[Array.IndexOf(Gates,g)]=new(g.Name,City.NearbyFree(g.Center,10),g.Deadline/Hz);
         Note("出发");
+    }
+
+    public bool SetStore(int state)
+    {
+        if(state==0 && (StreetPlan.Door.Inside(Player,Crowd.PlayerRadius) ||
+                        Enemies.Any(e=>StreetPlan.Door.Inside(e.Foot,Crowd.Radius)))) return false;
+        City=state==0 ? StreetPlan.Shut : StreetPlan.Open;
+        foreach(var e in Enemies) e.Recheck=0;
+        return true;
     }
 
     public void Mark(bool bored)
@@ -88,7 +109,15 @@ public sealed class Run
         _wall = wallSeconds;
         var move = input.Move;
         if (move.LengthSquared() > 1) move = Vector2.Normalize(move);
-        Player = Vector2.Clamp(Player + move * (108f / Hz), -Limit, Limit);
+        Vector2 before=Player;
+        var delta=move*(108f/Hz);
+        Player=Crowd.MovePlayer(City,Enemies,Player,delta,false);
+        if(delta!=Vector2.Zero && Vector2.Dot(Player-before,delta)<delta.LengthSquared()*.2f)
+        {
+            BlockedTicks++;
+            LongestBlock=Math.Max(LongestBlock,++_blocked);
+        }
+        else _blocked=0;
         if (input.Aim.LengthSquared() > .0001f) Aim = Vector2.Normalize(input.Aim);
 
         // 顺序固定为关门、伤害与死亡、撤离进度、放弃确认。迟到的操作不能覆盖结果。
@@ -105,7 +134,9 @@ public sealed class Run
         if (_combat)
         {
             Spawn();
+            if(Enemies.Count>0) Paths.Update(City,Player);
             Chase();
+            _crowd.Resolve(City,Enemies,Player,false,true);
             if (Hp <= 0) { Finish(Ending.Killed); return; }
             if (Tick % 8 == 1) Fire();
             Effects.RemoveAll(b => Tick - b.Tick >= 9);
@@ -154,6 +185,9 @@ public sealed class Run
             if (Math.Abs(loc.X)>Limit.X) loc.X=Player.X-dir.X*distance;
             if (Math.Abs(loc.Y)>Limit.Y) loc.Y=Player.Y-dir.Y*distance;
         }
+        loc=City.NearbyFree(loc,Crowd.Radius);
+        foreach(var e in Enemies)
+            if(Vector2.DistanceSquared(e.Foot,loc)<13*13) return;
         Enemies.Add(new(loc, _hunters > 0));
         if (_hunters > 0) _hunters--; else Pending--;
     }
@@ -168,7 +202,8 @@ public sealed class Run
             {
                 if (--e.Windup > 0) continue;
                 e.Recover = 38;
-                if (Immunity > 0 || Vector2.DistanceSquared(Player, e.Target) > 22 * 22) continue;
+                if (Immunity > 0 || Vector2.DistanceSquared(Player, e.Target) > 22 * 22 ||
+                    City.Trace(e.Foot,Player)<1) continue;
                 Hp = Math.Max(0, Hp - (e.Hunter ? 25 : 10));
                 Immunity = 52;
                 _stun = 18;
@@ -176,14 +211,25 @@ public sealed class Run
                 continue;
             }
             var delta = Player - e.Foot;
-            if (delta.LengthSquared() < 19 * 19)
+            if (delta.LengthSquared() < 19 * 19 && City.Trace(e.Foot,Player)==1)
             {
                 e.Target = Player;
                 e.Windup = e.Hunter ? 22 : 32;
                 continue;
             }
             float speed = e.Hunter ? 127 : 27 + Math.Min(70, Tick / (float)(Hz * 24)) + (Overlap ? 18 : 0);
-            e.Foot += Vector2.Normalize(delta) * (speed / Hz);
+            // 开阔处沿直线追踪，受阻后查询共享距离场。
+            if(e.Recheck<=Tick)
+            {
+                e.Detour=City.Trace(e.Foot,Player,Crowd.Radius)<1;
+                e.Recheck=Tick+8;
+            }
+            if(e.Detour) delta=Paths.Next(e.Foot,Player)-e.Foot;
+            e.Direction=delta.LengthSquared()>.001f?Vector2.Normalize(delta):Vector2.Zero;
+            var step=e.Direction*(speed/Hz);
+            var next=City.Slide(e.Foot,step,Crowd.Radius);
+            if(Vector2.DistanceSquared(next,e.Foot)<step.LengthSquared()*.3f) e.Recheck=0;
+            e.Foot=next;
         }
     }
 
@@ -191,13 +237,14 @@ public sealed class Run
     {
         // 枪口与目标都按脚底向上偏移 12 px。射线贯穿，特效关闭不影响命中。
         var origin = Player - new Vector2(0, 12);
-        Effects.Add(new(origin, origin + Aim * 365, Tick, false));
+        float range=365*City.Trace(Player,Player+Aim*365);
+        Effects.Add(new(origin, origin + Aim * range, Tick, false));
         for (int i = Enemies.Count - 1; i >= 0; i--)
         {
             var e = Enemies[i];
             var offset = e.Foot - Player;
             float along = Vector2.Dot(offset, Aim);
-            if (along < -4 || along > 365 || (offset - along * Aim).LengthSquared() > 12 * 12) continue;
+            if (along < -4 || along > range || (offset - along * Aim).LengthSquared() > 12 * 12) continue;
             e.Flash = 4;
             Effects.Add(new(e.Foot - new Vector2(0, 12), Aim, Tick, true));
             if (e.Hunter) continue;

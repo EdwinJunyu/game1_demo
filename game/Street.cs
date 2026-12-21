@@ -14,7 +14,7 @@ public partial class Street : Node2D
     private readonly List<PointLight2D> _lights = [];
     private Sprite2D _front = null!, _awning = null!, _hero = null!;
     private PointLight2D _sign = null!, _torch = null!;
-    public static readonly Vector2 StoreFoot = new(0, -53);
+    public static readonly Vector2 StoreFoot = Game.G(StreetPlan.Store);
     private bool _lit = true;
     private int _count;
     private Texture2D Art(string key)
@@ -34,16 +34,13 @@ public partial class Street : Node2D
         {
             AddChild(new Sprite2D { Texture = Art("street"), ZIndex = -4,
                 Position = new Vector2(x * 512 - 170, y * 384 - 100) });
-            if (Math.Abs(x) > 2 || Math.Abs(y) > 2) continue;
-            var corner = new Vector2(x * 512, y * 384);
-            Prop("tree", corner + new Vector2(-182, 83));
-            Prop("vend", corner + new Vector2(133, -55));
-            Prop("clock", corner + new Vector2(-125, -38));
+
         }
+        foreach(var prop in StreetPlan.Open.Props) Prop(prop.Art,Game.G(prop.Foot));
         _front = Prop("shop2", StoreFoot);
         _awning = Prop("roof2", StoreFoot);
         _hero = Sprite("runner0", default);
-        // 共用径向衰减纹理。立柱和店门两侧只投射光影，不参与 M1 实体碰撞。
+        // 共用径向衰减纹理。光影多边形仅用于绘制，脚底碰撞由 StreetPlan 处理。
         var image = Image.CreateEmpty(256, 256, false, Image.Format.Rgba8);
         for (int x=0;x<256;x++) for(int y=0;y<256;y++)
         {

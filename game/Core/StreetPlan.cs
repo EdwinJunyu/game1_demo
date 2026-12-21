@@ -104,6 +104,32 @@ public sealed class StreetPlan
         return t;
     }
 
+    public bool GateFits(V center)
+    {
+        float margin=Gate.Radius+Crowd.PlayerRadius;
+        if(Math.Abs(center.X)+margin>Run.Limit.X || Math.Abs(center.Y)+margin>Run.Limit.Y) return false;
+        foreach(var w in _walls)
+        {
+            var closest=V.Clamp(center,w.Min-new V(Crowd.PlayerRadius),w.Max+new V(Crowd.PlayerRadius));
+            if(V.DistanceSquared(center,closest)<Gate.Radius*Gate.Radius) return false;
+        }
+        return true;
+    }
+
+    public V GateSite(V seedPoint)
+    {
+        // 不再只检查圆心。用固定序列找最近的空旷街面，不额外消耗敌潮随机流。
+        if(GateFits(seedPoint)) return seedPoint;
+        for(int radius=4;radius<=256;radius+=4)
+        for(int i=0;i<32;i++)
+        {
+            float angle=MathF.Tau*i/32;
+            V p=seedPoint+V.Round(new V(MathF.Cos(angle),MathF.Sin(angle))*radius);
+            if(GateFits(p)) return p;
+        }
+        throw new InvalidOperationException("街区无可用撤离区");
+    }
+
     public V NearbyFree(V p,float radius)
     {
         if(Fits(p,radius)) return p;

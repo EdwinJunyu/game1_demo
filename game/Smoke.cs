@@ -12,7 +12,9 @@ public partial class Game
     private bool _smoke;
     private int _frame;
     private bool _win, _restart, _death, _cancelled;
-    private string CaptureDir => Path.Combine(OS.GetExecutablePath().GetBaseDir(),"captures","M1-smoke");
+    // 每次回归独立存档，避免截图被覆盖或把前一次的演练当成重复结果。
+    private readonly string _batch="M1-smoke-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
+    private string CaptureDir => Path.Combine(OS.GetExecutablePath().GetBaseDir(),"captures",_batch);
     // 走与玩家相同的事件入口。没有模拟驱动、USB 延迟或真实握持。
     private void TestDevice(Action<string> shot)
     {
@@ -23,8 +25,45 @@ public partial class Game
         if(Screen==Page.Title)
         {
             for(int i=0;i<5;i++)
-                if(pad) Button(JoyButton.DpadDown); else KeyEvent(Key.Down);
+                if(!pad) KeyEvent(Key.Down);
+                else if(i<4) Button(JoyButton.DpadDown);
+                else Axis(JoyAxis.LeftY,1);
             if(pad) Button(JoyButton.A); else KeyEvent(Key.Enter);
+            // 不推进模拟，先检查并按、短按、切换菜单、暂停恢复与断连清理。
+            if(pad)
+            {
+                Axis(JoyAxis.LeftY,0);
+                Axis(JoyAxis.LeftX,1); Axis(JoyAxis.RightY,1);
+                Button(JoyButton.LeftShoulder); Button(JoyButton.A);
+                Button(JoyButton.RightShoulder); Button(JoyButton.RightShoulder,false);
+            }
+            else
+            {
+                KeyEvent(Key.D); KeyEvent(Key.Shift); KeyEvent(Key.F);
+                KeyEvent(Key.Space); KeyEvent(Key.Space,false);
+            }
+            var combo=_controls.Consume(N.UnitY,false);
+            var held=_controls.Consume(N.UnitY,false);
+            if(combo!=new Controls(N.UnitX,N.UnitY,true,false,true,true,pad) || held!=(combo with {Dodge=false}))
+            { GD.PrintErr("Short press or simultaneous input failed"); GetTree().Quit(1); return; }
+            if(pad)
+            {
+                Button(JoyButton.Start);
+                Axis(JoyAxis.LeftY,1);
+                if(Screen!=Page.Pause || Selection!=1)
+                { GD.PrintErr("Menu stick did not rearm"); GetTree().Quit(1); return; }
+                Button(JoyButton.B);
+                Button(JoyButton.LeftShoulder);
+                Axis(JoyAxis.LeftX,1);
+                Connection(0,false);
+            }
+            else KeyEvent(Key.Escape);
+            if(Screen!=Page.Pause || Pad || _controls.Consume(default,false)!=default)
+            { GD.PrintErr("Paused with stale input"); GetTree().Quit(1); return; }
+            if(pad) Button(JoyButton.A); else KeyEvent(Key.Enter);
+            if(Screen!=Page.Play || _controls.Consume(default,false)!=new Controls(default,default,false,Pad:pad))
+            { GD.PrintErr("Resume leaked menu input"); GetTree().Quit(1); return; }
+            GD.Print($"Input pad={pad} combo=True shortTap=True resume=True");
             if(pad)
             {
                 Button(JoyButton.Start);

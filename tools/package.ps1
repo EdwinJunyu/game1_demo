@@ -1,6 +1,6 @@
 # 只分发可执行文件、PCK、自包含库、说明与许可。测试数据和工具链均不进入压缩包。
 [CmdletBinding()]
-param([string]$Name = 'OverlapTokyo-M0-win64.zip')
+param([string]$Name = 'OverlapTokyo-M1-win64.zip')
 $ErrorActionPreference='Stop'
 Push-Location (Join-Path $PSScriptRoot '..')
 try {

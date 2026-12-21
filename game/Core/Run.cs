@@ -70,25 +70,23 @@ public sealed class Run
         return run;
     }
 
-    public Run(int seed, Schedule plan, int cap = 500, bool combat = true)
+    public Run(int seed, Schedule plan, int cap = 500, bool combat = true, bool pad = false)
     {
+        Pad = pad;
         Seed = seed;
         Cap = cap;
         Plan = plan;
         _combat = combat;
         _random = new Random(seed);
         int side = _random.Next(2) == 0 ? -1 : 1;
-        Gates = [new("A", new(side * _random.Next(430, 850), _random.Next(220, 510)), plan.First),
-                 new("B", new(-side * _random.Next(430, 850), -_random.Next(220, 510)), plan.Last)];
-        foreach(var g in Gates)
-            if (!City.Fits(g.Center,10))
-                Gates[Array.IndexOf(Gates,g)]=new(g.Name,City.NearbyFree(g.Center,10),g.Deadline/Hz);
+        Gates = [new("A", City.GateSite(new(side * _random.Next(430, 850), _random.Next(220, 510))), plan.First),
+                 new("B", City.GateSite(new(-side * _random.Next(430, 850), -_random.Next(220, 510))), plan.Last)];
         Note("出发");
     }
 
     public bool Drilling { get; private set; }
 
-    public static Run Drill(int trial)
+    public static Run Drill(int trial,bool pad=false)
     {
         // 独立演练。冻结陪练的追踪和普攻，保留真实移动、接触、前摇、落击和闪避。
         var r=new Run(Seeds[0],Schedule.All[0],8) { Drilling=true };
@@ -99,6 +97,10 @@ public sealed class Run
                           {Recover=i==0 && trial!=0 ? 72 : 300});
         }
         if(trial>=8) r.Motion.PrimeLow();
+        // 先摆好八名陪练与初始体力，再记录演练开始时的设备和威胁。
+        r.Pad=pad;
+        r.Events.Clear();
+        r.Note("出发");
         return r;
     }
 

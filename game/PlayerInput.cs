@@ -21,6 +21,8 @@ internal sealed class PlayerInput
         _held.Clear();
         _run=_use=_dodge=false;
         _left=_right=N.Zero;
+        // 菜单和局内共用左杆。换页后重新允许第一次拨动，避免漏掉已回中的轴。
+        _x=_y=0;
     }
 
     private void Select(bool pad,int device=-1)
@@ -33,7 +35,6 @@ internal sealed class PlayerInput
     public void Disconnect()
     {
         Select(false);
-        _x=_y=0;
     }
 
     // 返回菜单动作；左右摇杆保留各自的二维方向，松开右杆时保持上次瞄准。

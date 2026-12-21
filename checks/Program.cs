@@ -108,6 +108,21 @@ foreach (var plan in Schedule.All)
           plan.Name+" 超时坚守成功且拒绝迟到确认");
 }
 
+// 攻击关闭，隔离 T01 / T02 末出口的分歧。两边均在 25 分钟整才开始交互。
+foreach(var plan in Schedule.All.Take(2))
+{
+    var window=new Run(8111,plan,combat:false);
+    var target=window.Gates[1];
+    while(window.Tick<1500*Run.Hz)
+        window.Step(new(target.Contains(window.Player)?default:target.Center-window.Player,default,false),window.Tick/60d);
+    Check(target.Contains(window.Player) && window.Gates[0].Closed && target.Closed==(plan.Name=="T01"),
+          plan.Name+" 第 25 分钟末出口状态");
+    for(int i=0;i<Gate.StartTicks+Gate.HoldTicks;i++)
+        window.Step(new(default,default,true),window.Tick/60d);
+    Check(plan.Name=="T01" ? window.CanAbandon && window.Result==null : window.Result?.Result==Ending.Escaped,
+          plan.Name+" 延长窗口内的启动、坚守和结算");
+}
+
 var lose=new Run(8111,new("test",1,2,3,4));
 lose.Enemies.Add(new(new(14,0)));
 for (int i=0;i<240;i++) lose.Step(new(default,Vector2.UnitX,false),i/60d);
@@ -160,6 +175,13 @@ for(int i=0;i<900 && chaser.Windup==0;i++)
 }
 
 Check(valid && chaser.Windup>0,"影怪绕过整面关闭店墙到达玩家");
+var throughDoor=new Run(1729,Schedule.All[0],1);
+var behind=new Foe(new(0,-140));
+throughDoor.Enemies.Add(behind);
+for(int i=0;i<145;i++) throughDoor.Step(new(default,Vector2.UnitX,false),0);
+Check(behind.Foot.Y is >-102 and <-53 && !throughDoor.SetStore(0),"敌人在通道内也会阻止关门");
+for(int i=0;i<190;i++) throughDoor.Step(new(default,Vector2.UnitX,false),0);
+Check(throughDoor.Hp<100 && behind.Foot.Y>-53,"影怪能穿过打开的营业通道并攻击");
 var mobs=new Run(1729,Schedule.All[0],5);
 for (int i=0;i<5;i++) mobs.Enemies.Add(new(new(22+i*.5f,-46)));
 for (int i=0;i<60;i++) mobs.Step(new(default,Vector2.UnitY,false),0);
@@ -171,6 +193,7 @@ foreach(int seed in Run.Seeds)
 {
     var instance=new Run(seed,Schedule.All[0],combat:false);
     instance.Paths.Update(instance.City,instance.Player);
+    Check(instance.Gates.All(g=>instance.City.GateFits(g.Center)), $"整圈无阻挡 {seed}");
     Check(instance.Gates.All(g=>instance.Paths.Reachable(g.Center)), $"双出口中心可达 {seed}");
 }
 
@@ -181,6 +204,12 @@ for(int trial=0;trial<=10;trial++)
     Check(drill.Hp==100 && drill.Motion.Crossed==1 && drill.Motion.Perfects==(trial==0?0:1) &&
           drill.BlockedTicks>=70 && drill.Player.X>65,$"穿群试次 {trial} 完美/阻挡/无伤");
 }
+// 演练第一帧须能分辨真实输入与初始条件，静止等攻击用作负对照。
+var waiting=Run.Drill(9,pad:true);
+Check(waiting.Events.Single() is { Device:"手柄", Stamina:30, Nearby:8 }, "低体力手柄演练起始记录");
+for(int i=0;i<168;i++) waiting.Step(new(default,default,false,Pad:true),i/60d);
+Check(waiting.Hp==90 && waiting.Events.Count(e=>e.Event=="影怪命中")==1 && waiting.Motion.Perfects==0,
+      "有预警而未闪避时记录唯一伤害来源");
 var early=Run.Drill(1);
 for(int i=0;i<120;i++) early.Step(new(Vector2.UnitX,Vector2.UnitY,false,Dodge:i==91),0);
 Check(early.Motion.Perfects==0 && early.Hp==100,"过早离圈不给完美奖励");

@@ -41,7 +41,7 @@ try {
     $env:DOTNET_NOLOGO = '1'
     # 不让编译服务在导出进程结束后继续持有后台作业。
     $env:UseSharedCompilation = 'false'
-    dotnet run --project checks
+    dotnet run --project checks -c Release
     if ($LASTEXITCODE -ne 0) { throw '规则回归失败' }
     dotnet build game/Tokyo.csproj
     if ($LASTEXITCODE -ne 0) { throw '游戏编译失败' }
@@ -64,6 +64,12 @@ try {
     if ($Smoke) {
         Invoke-EngineJob '.\out\Tokyo.exe' '--audio-driver Dummy -- --smoke' 'smoke'
         if (!(Select-String .tools/smoke.out -Pattern 'escaped=True restarted=True death=True cancelled=True abandoned=True')) { throw '场景回归未全部通过' }
+        if ((Select-String -Path .tools/smoke.out -Pattern '^Input pad=(True|False) combo=True shortTap=True resume=True$' | Measure-Object).Count -ne 2) {
+            throw '输入组合或暂停恢复失败'
+        }
+        if ((Select-String -Path .tools/smoke.out -Pattern '^Drill pad=(True|False) perfect=10/10 crossed=10/10$' | Measure-Object).Count -ne 2) {
+            throw '双输入演练未完成'
+        }
     }
 }
 finally {

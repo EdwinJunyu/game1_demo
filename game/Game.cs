@@ -104,7 +104,7 @@ public partial class Game : Node
 
     public void Begin()
     {
-        Match = new(Run.Seeds[SeedIndex],Schedule.All[PlanIndex],Caps[CapIndex]);
+        Match = new(Run.Seeds[SeedIndex],Schedule.All[PlanIndex],Caps[CapIndex],pad:Pad);
         _confirm = _moving = false;
         Zoom = 1;
         _light = true;
@@ -186,7 +186,7 @@ public partial class Game : Node
             // 每局一份独立文件。只写本地，重复写入不会覆盖已存在的结算。
             string path = Path.Combine(directory,r.Id + ".json");
             var bytes = JsonSerializer.SerializeToUtf8Bytes(new {
-                Version="M1-v0.10", TickRate=Run.Hz, r.Seed, r.Plan, r.Cap,
+                Version="M1-v0.10", Automated=_smoke, TickRate=Run.Hz, r.Seed, r.Plan, r.Cap,
                 r.Result, r.Events, r.Hp, r.Pending, r.KeyboardTicks, r.PadTicks, r.BlockedTicks, r.LongestBlock,
                 Actions=new {r.Motion.Attempts,r.Motion.Dodges,r.Motion.Crossed,r.Motion.Perfects,
                              r.Motion.Rejected,r.Motion.SprintTicks,r.Motion.Stamina,r.Motion.Energy},

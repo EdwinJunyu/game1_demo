@@ -31,7 +31,7 @@ public partial class Game
     }
     private void NextTrial()
     {
-        Match=Run.Drill(Trial);
+        Match=Run.Drill(Trial,Pad);
         _aimLosses=_cameraLosses=_switches=0;
         _priorPad=Pad;
         _moving=false;

@@ -1,0 +1,198 @@
+using Godot;
+using Overlap.Core;
+using System;
+using System.Linq;
+using static Overlap.Game;
+using V=Godot.Vector2;
+using N=System.Numerics.Vector2;
+namespace Overlap;
+
+public partial class Hud : Control
+{
+    public Game Game=null!;
+    private readonly SystemFont _font=new(){FontNames=["Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","SimHei"],FontWeight=600};
+    private readonly SystemFont _heavy=new(){FontNames=["Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","SimHei"],FontWeight=900};
+    private readonly Color _ink=new("080e22"), _teal=new("6cf8de"), _red=new("ff677c"),
+        _amber=new("ffd05b"), _white=new("f4f6fc"), _sub=new("abbdd6"), _plate=new("090f24ed");
+    private Texture2D _dusk=null!;
+    private static string TimeText(int seconds)=>$"{seconds/60:00}:{seconds%60:00}";
+    private static string Left(int ticks)=>TimeText(Math.Max(0,(ticks+59)/60));
+    public override void _Ready()
+    {
+        _dusk=GD.Load<Texture2D>("res://art/dusk.png");
+        Size=new(1920,1080);
+        MouseFilter=MouseFilterEnum.Ignore;
+    }
+    private void Box(float x,float y,float w,float h,Color c)=>DrawRect(new Rect2(x,y,w,h),c);
+    private void Text(string s,float x,float y,int size,Color c,bool bold=false,int centerWidth=0)
+    {
+        DrawString(bold?_heavy:_font,new(x,y),s,centerWidth==0?HorizontalAlignment.Left:HorizontalAlignment.Center,
+                   centerWidth==0?-1:centerWidth,size,c);
+    }
+    private Rect2 Bounds(int i) => Game.Screen switch {
+        Page.Title=>new(126,492+i*77,520,65),
+        Page.Result=>new(677,653+i*84,566,68),
+        _=>new(677,509+i*86,566,68)
+    };
+    public int Row(V pos)
+    {
+        for(int i=0;i<Game.Choices;i++) if(Bounds(i).HasPoint(pos)) return i;
+        return -1;
+    }
+    private void Option(int i,string label,string value="",bool danger=false)
+    {
+        var rect=Bounds(i);
+        float x=rect.Position.X,y=rect.Position.Y;
+        bool sel=Game.Selection==i;
+        Color accent=danger?_red:_amber;
+        DrawRect(rect,sel?accent:new Color("121e38ee"));
+        Color color=sel?_ink:danger?_red:_white;
+        Box(x,y,5,rect.Size.Y,sel?_white:danger?_red:new Color("374766"));
+        Text(label,x+26,y+43,27,color,true);
+        if(value.Length>0) Text(value,x+rect.Size.X-228,y+43,25,sel?_ink:_teal,false,190);
+        else Text(">>",x+rect.Size.X-67,y+42,25,color,true);
+    }
+
+    public override void _Draw()
+    {
+        string sound=Game.Muted?"关闭":"开启";
+        if(Game.Screen==Page.Title)
+        {
+            DrawTextureRect(_dusk,new Rect2(0,0,1920,1080),false);
+            for(int i=0;i<90;i++) Box(i*10,0,10,1080,new Color(_ink,.54f*(1-i/90f)));
+            float t=Godot.Time.GetTicksMsec()*.001f;
+            for(int i=0;i<50;i++)
+                Box(690+(i*117+t*39)%1230,(i*73+t*56+Mathf.Sin(t+i)*17)%1080,6,3,new Color("ffb0c681"));
+            Box(130,143,52,6,_red);
+            Text("O V E R L A P    /    T O K Y O",201,154,24,_teal,true);
+            Text("异界东京",119,321,132,new Color("bc385c"),true);
+            Text("异界东京",113,315,132,_white,true);
+            Text("里东京   //   夜行撤离",132,390,32,_amber,true);
+            Text("清除影怪，守住通道，带回分数。",130,444,25,_sub);
+            Option(0,"进入街区");
+            Option(1,"时间表",new[]{"T01   基线","T02   延长","T03   短局"}[Game.PlanIndex]);
+            Option(2,"街区种子",Run.Seeds[Game.SeedIndex].ToString());
+            Option(3,"敌群上限",Game.Caps[Game.CapIndex].ToString());
+            Option(4,"音效",sound);
+            Option(5,"退出游戏");
+            Text("↑ ↓  选择     ← →  切换     Enter  确认     F11  全屏",128,1010,22,_sub);
+            Text("M0   /   0.10",1715,1020,22,_white,true);
+            return;
+        }
+        var r=Game.Match;
+        PlayHud(r);
+        if(Game.Screen==Page.Play) return;
+        Box(0,0,1920,1080,new Color("030615bd"));
+        bool result=Game.Screen==Page.Result;
+        Box(590,202,740,result?688:640,_plate);
+        Box(590,202,740,6,_amber);
+        Text("OVERLAP   /   "+r.Plan.Name+"    •    "+r.Seed,677,278,23,_teal,true);
+        if(result)
+        {
+            var receipt=r.Result!;
+            bool win=receipt.Result==Ending.Escaped;
+            Text(win?"撤离成功":receipt.Result==Ending.Killed?"行动失败  /  死亡":"已主动放弃",677,365,54,win?_teal:_red,true);
+            Text($"本局得分     {receipt.Score}",677,448,43,_amber,true);
+            Text($"累计击杀  {receipt.Kills}     撤离前持分  {receipt.Before}",677,516,28,_white);
+            Text($"生存  {TimeText(r.Tick/60)}     现实耗时  {TimeText((int)receipt.WallSeconds)}",677,564,26,_sub);
+            Text(Game.Report,677,614,22,_sub);
+            Option(0,"同种子再战"); Option(1,"返回标题");
+        }
+        else if(Game.Screen==Page.Confirm)
+        {
+            Text("确认放弃？",677,366,55,_red,true);
+            Text($"将失去 {r.Points} 分，本局得分为 0。",677,440,28,_white);
+            Option(0,"取消，继续生存");Option(1,"确认放弃",danger:true);
+        }
+        else
+        {
+            Text("暂停",677,366,55,_white,true);
+            Text($"累计击杀  {r.Kills}    /    可带走  {r.Points} 分",677,438,28,_sub);
+            Option(0,"继续行动"); Option(1,"音效",sound);
+            if(r.CanAbandon) Option(2,"放弃并结算",danger:true);
+            else Text("F2  店铺三态       F3  光影       滚轮  缩放",677,747,23,_sub);
+            Text("F6  首次无聊       F7  首次想撤",677,795,23,_sub);
+        }
+    }
+
+    private void PlayHud(Run r)
+    {
+        if(r.Immunity>38)
+        {
+            var c=new Color(_red,(r.Immunity-38)*.015f);
+            Box(0,0,1920,1080,c);
+        }
+        Box(40,38,412,144,_plate);
+        Box(40,38,6,144,_teal);
+        Text("生命",66,85,25,_white,true);
+        Text($"{r.Hp} / 100",145,85,25,_white,true);
+        Text($"击杀  {r.Kills}",302,85,22,_sub);
+        for(int i=0;i<20;i++) Box(68+i*18,102,16,13,r.Hp>i*5 ? (r.Hp<=30?_red:_teal):new Color("2e3550"));
+        Text($"可带走  {r.Points}",67,157,24,_amber,true);
+        Text($"失败损失  {r.Points}",252,157,23,_red);
+        Box(739,38,442,124,_plate);
+        Text(TimeText(r.Tick/60),739,102,53,_white,true,442);
+        Text(r.Overlap?"完全重叠  /  灾变中":(r.Warning?"预警  ·  ":"")+"完全重叠  "+TimeText(r.Plan.Collapse),
+             739,143,24,r.Warning?_red:_sub,true,442);
+
+        int n=0;
+        foreach(var gate in r.Gates.Where(g=>g.Known))
+        {
+            int y=38+78*n++;
+            Color c=gate.Closed?_red:gate.Locked?_amber:_teal;
+            Box(1440,y,440,69,_plate);
+            Text(gate.Name+"  通道",1460,y+44,25,c,true);
+            Text(gate.Closed?(gate.Locked?"超时坚守":"已关闭"):"关闭倒计时  "+Left(gate.Deadline-r.Tick),1600,y+44,24,_white);
+            if(!gate.Closed||gate.Locked) Beacon(gate,r,c,true);
+        }
+        if(r.Tick>15*60 && !r.Gates.Any(g=>g.Known && !g.Closed))
+        {
+            var next=r.Gates.Where(g=>!g.Closed).MinBy(g=>N.DistanceSquared(g.Center,r.Player));
+            if(next!=null) Beacon(next,r,_teal,false);
+        }
+        var g=r.Locked??r.Gates.FirstOrDefault(e=>!e.Closed&&e.Contains(r.Player));
+        if(r.Stranded) Banner("绝境生存   /   已无法撤离   ·   Esc 可放弃并结算",_red);
+        else if(g!=null)
+        {
+            string line=g.Locked?(g.Closed?"超时坚守":"已锁定")+"   /   坚守剩余 "+Math.Ceiling((Gate.HoldTicks-g.Held)/60d)+" 秒":
+                "原地按住 F 启动   /   "+((Gate.StartTicks-g.Charge)/60f).ToString("0.0")+" 秒";
+            if(g.Outside>0) line+= !g.Closed && g.Outside<=300 ? $"   ·   离区宽限 {Math.Ceiling(5-g.Outside/60d)} 秒":"   ·   进度衰减";
+            Banner(line,g.Outside>0?_red:_amber);
+            Box(561,1000,798*(g.Locked?(float)g.Held/Gate.HoldTicks:(float)g.Charge/Gate.StartTicks),6,_teal);
+        }
+        else if(r.Tick<900)
+            Banner("WASD 移动    鼠标瞄准 · 自动开火    寻找撤离光圈",_white);
+        if(Game.Toast!="") {Box(660,198,600,54,_plate);Text(Game.Toast,660,234,23,_amber,true,600);}
+        Text("Esc   暂停",47,1033,24,_white,true);
+        if(Game.Screen!=Page.Play) return;
+        var target=GetViewport().GetMousePosition();
+        for(int i=0;i<4;i++)
+        {
+            var d=V.FromAngle(i*Mathf.Pi/2);
+            DrawLine(target+d*7,target+d*19,_ink,6);
+            DrawLine(target+d*7,target+d*19,_white,3);
+        }
+        DrawCircle(target,2,_amber);
+    }
+
+    private void Beacon(Gate g,Run r,Color c,bool known)
+    {
+        V pos=Game.Map.GetCanvasTransform()*G(g.Center);
+        V diff=pos-new V(960,540);
+        float ratio=Mathf.Max(Math.Abs(diff.X)/805,Math.Abs(diff.Y)/280);
+        if (ratio<=1 && g.Contains(r.Player)) return;
+        var at=ratio>1?new V(960,540)+diff/ratio:pos-new V(0,94);
+        var dir=diff.Normalized();
+        Box(at.X-95,at.Y-21,190,44,_plate);
+        string label=known?$"{g.Name}   {N.Distance(g.Center,r.Player):0} px":"通道方向";
+        Text(label,at.X-95,at.Y+9,22,c,true,190);
+        if(ratio<=1)return;
+        V tip=at+dir*(Mathf.Min(95/Mathf.Max(.01f,Math.Abs(dir.X)),22/Mathf.Max(.01f,Math.Abs(dir.Y)))+18);
+        DrawColoredPolygon([tip+dir*13,tip-dir*8+dir.Orthogonal()*12,tip-dir*8-dir.Orthogonal()*12],c);
+    }
+    private void Banner(string s,Color c)
+    {
+        Box(560,930,800,76,_plate);
+        Text(s,560,978,27,c,true,800);
+    }
+}

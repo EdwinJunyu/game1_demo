@@ -146,9 +146,14 @@ public sealed class Run
         if (Enemies.Count >= Cap || (Pending == 0 && _hunters == 0)) return;
         float angle = _random.NextSingle() * MathF.Tau;
         var dir = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
-        var loc = Player + dir * (195 + MathF.Abs(dir.X) * 155);
+        float distance = Tick <= 6 ? 128 + Tick * 6 : 195 + MathF.Abs(dir.X) * 155;
+        var loc = Player + dir * distance;
         if (Math.Abs(loc.X) > Limit.X || Math.Abs(loc.Y) > Limit.Y)
-            loc = Player - dir * 310;
+        {
+            // 角落分别反射越界轴，避免敌人生成在边界之外。
+            if (Math.Abs(loc.X)>Limit.X) loc.X=Player.X-dir.X*distance;
+            if (Math.Abs(loc.Y)>Limit.Y) loc.Y=Player.Y-dir.Y*distance;
+        }
         Enemies.Add(new(loc, _hunters > 0));
         if (_hunters > 0) _hunters--; else Pending--;
     }

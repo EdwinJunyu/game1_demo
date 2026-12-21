@@ -176,7 +176,7 @@ public sealed partial class Run
         if(Gold<10 || row is <0 or >2 || row==2 && Stranded) return false;
         if(row==2)
         {
-            if(Bag.Add(4,1)==0) return false;
+            if(Store(4,1,false,"Shop")==0) return false;
         }
         else ESlot=row==0?Support.Frost:Support.Shock;
         Gold-=10;
@@ -186,10 +186,10 @@ public sealed partial class Run
 
     private void Interact(Controls input,V move)
     {
-        if(move!=V.Zero || Motion.Dodging || input.Q || input.E || input.R)
+        if(_stun==18 || Motion.Dodging || input.Q || input.E || input.R)
         {
             if(Busy) Hint("交互已取消");
-            Search=Medical=0;
+            Search=Medical=0;_working=null;
             return;
         }
         if(input.Heal && !Busy)
@@ -208,13 +208,6 @@ public sealed partial class Run
             }
             return;
         }
-        if(!input.Activate || Stranded || NearbyChest<0) {Search=0;return;}
-        if(++Search<90) return;
-        Search=0;
-        Chests.RemoveAt(NearbyChest);
-        int metal=Bag.Add(0,5),vials=Bag.Add(4,1);
-        Gold+=10;
-        Hint($"铁料 ×{metal}   药品 ×{vials}   金币 +10");
-        Note("搜箱完成");
+        Gather(input,move);
     }
 }

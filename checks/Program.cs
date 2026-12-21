@@ -248,4 +248,5 @@ Check(stress.Samples.All(s=>s.Visible==500 && s.Active==500) && load.Kills>0 && 
 BattleChecks.Verify(Check);
 SessionChecks.Verify(Check);
 SettlementChecks.Verify(Check);
+HarvestChecks.Verify(Check);
 Console.WriteLine($"{checks} checks passed");

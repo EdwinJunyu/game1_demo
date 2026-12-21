@@ -23,7 +23,10 @@ public sealed class Mobility
     public int LastPerfect { get; private set; }=-100;
     public V From { get; private set; }
     private V _direction;
-    private int _reserve=100*Run.Hz, _delay;
+    private float _reserve=100*Run.Hz;
+    private int _delay;
+    public (float Speed,float Cost,float Regen) Load=(1,1,1);
+    public float DodgePrice=>Price*Load.Cost;
     private bool _exhausted,_crossed;
     private readonly HashSet<Foe> _threats=[];
 
@@ -37,7 +40,7 @@ public sealed class Mobility
         if(input.Dodge)
         {
             Attempts++;
-            if(Cooldown>0 || Stamina<Price)
+            if(Cooldown>0 || Stamina<DodgePrice)
             {
                 Rejected++;
                 note(Cooldown>0?"闪避冷却":"闪避体力不足");
@@ -47,7 +50,7 @@ public sealed class Mobility
                 Dodges++;
                 Ticks=Duration;
                 Cooldown=32;
-                _reserve-=Price*Run.Hz;
+                _reserve-=DodgePrice*Run.Hz;
                 _delay=45;
                 From=at;
                 _direction=move==V.Zero?aim:V.Normalize(move);
@@ -60,17 +63,17 @@ public sealed class Mobility
                 note("起闪");
             }
         }
-        Sprinting=!Dodging && input.Sprint && move!=V.Zero && !_exhausted && _reserve>=24;
+        Sprinting=!Dodging && input.Sprint && move!=V.Zero && !_exhausted && _reserve>=24*Load.Cost;
         if(Sprinting)
         {
             SprintTicks++;
-            _reserve-=24;
+            _reserve-=24*Load.Cost;
             _delay=33;
         }
-        else if(!Dodging && _delay==0) _reserve=Math.Min(100*Run.Hz,_reserve+26);
-        if(_reserve<24) _exhausted=true;
-        if(Stamina>=Price) _exhausted=false;
-        return Dodging ? _direction*6 : move*((Sprinting?176f:108f)/Run.Hz);
+        else if(!Dodging && _delay==0) _reserve=Math.Min(100*Run.Hz,_reserve+26*Load.Regen);
+        if(_reserve<24*Load.Cost) _exhausted=true;
+        if(Stamina>=DodgePrice) _exhausted=false;
+        return Dodging ? _direction*6 : move*((Sprinting?176f:108f)*Load.Speed/Run.Hz);
     }
 
     public void Track(V player,List<Foe> enemies,Action<string> note)
@@ -114,8 +117,8 @@ public sealed class Mobility
 
     public bool Spend(int amount)
     {
-        if(Stamina<amount) return false;
-        _reserve-=amount*Run.Hz;
+        if(Stamina<amount*Load.Cost) return false;
+        _reserve-=amount*Load.Cost*Run.Hz;
         _delay=45;
         return true;
     }

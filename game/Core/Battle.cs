@@ -53,6 +53,7 @@ public sealed partial class Run
         f.Life-=amount;
         if(f.Life>0) return;
         Enemies.Remove(f);
+        Drop(f);
         Reward(1);
         Kills++;
         Combo=Tick-_lastKill<=100?Combo+1:1;
@@ -186,6 +187,7 @@ public sealed partial class Run
                 return t>=-4 && t<=length && (d-dir*t).Length()<=(boost?22:12);
             }).OrderBy(f=>V.Dot(f.Foot-Player,dir)).ToArray();
             if(!pierce && hits.Length>0) length=Math.Max(0,V.Dot(hits[0].Foot-Player,dir));
+            Mine(dir,length);
             V start=Player-new V(0,12),end=start+dir*length;
             bool back=repeat && pierce;
             Effects.Add(new(back?end:start,back?start:end,Tick,false,boost||repeat));

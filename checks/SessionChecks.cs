@@ -75,6 +75,7 @@ static class SessionChecks
             r.Step(new(default,Vector2.UnitY,false),0);
             r.Enemies[0].Recover=900;
             r.Chests[0]=Vector2.Zero;
+            r.Sites[0].At=Vector2.Zero;
             r.QReady=901;
             r.Motion.Spend(60);
         }

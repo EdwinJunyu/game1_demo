@@ -9,6 +9,7 @@ public sealed class Foe(Vector2 foot, bool hunter = false)
 {
     public Vector2 Foot = foot, Target;
     public readonly bool Hunter = hunter;
+    public readonly int Home=Run.Region(foot);
     public int Windup, Recover, Flash;
     public int Life = 2;
     public int Recheck, MarkUntil, StunUntil, Buildup, Serial;
@@ -88,6 +89,7 @@ public sealed partial class Run
         int side = _random.Next(2) == 0 ? -1 : 1;
         Gates = [new("A", City.GateSite(new(side * _random.Next(430, 850), _random.Next(220, 510))), plan.First),
                  new("B", City.GateSite(new(-side * _random.Next(430, 850), -_random.Next(220, 510))), plan.Last)];
+        if(kit!=null) Layout();
         Note("出发");
     }
 
@@ -161,7 +163,9 @@ public sealed partial class Run
         Pad=input.Pad;
         if(Pad) PadTicks++; else KeyboardTicks++;
         if (input.Aim.LengthSquared() > .0001f) Aim = Vector2.Normalize(input.Aim);
+        Motion.Load=Pack.Multipliers(Kit==null?0:Bag.Weight);
         var delta=Motion.Move(input,move,Aim,Player,Enemies,Note);
+        if(!Motion.Dodging && (Medical>0 || GatheringPlant)) delta*=.4f;
         long contact=_trial==null?0:Trial.Now;
         Player=Crowd.MovePlayer(City,Enemies,Player,delta,Motion.Dodging);
         if(_trial!=null) _trial.Contact+=Trial.Now-contact;
@@ -207,7 +211,12 @@ public sealed partial class Run
             Effects.RemoveAll(b => Tick - b.Tick >= 9);
         }
 
-        if(Kit!=null) Interact(input,move);
+        if(Kit!=null)
+        {
+            Distance+=Vector2.Distance(before,Player);
+            if(Tick%6==0) Sweep();
+            Interact(input,move);
+        }
         foreach (var g in Gates)
         {
             bool wasLocked = g.Locked, away = g.Outside > 0;

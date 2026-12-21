@@ -135,10 +135,10 @@ public partial class Street : Node2D
         s.Scale = Vector2.One * (hunter ? 1.55f : 1);
         s.Modulate = flash ? new Color(3,3,3) : hunter ? new Color(2,.5f,.6f) : Colors.White;
     }
-    public void ShowDodge(bool active)
+    public void ShowDodge(bool active,bool prism=false)
     {
         _hero.ZIndex=active?4:0;
-        _hero.Modulate=active?new Color(1.1f,1.65f,1.9f):Colors.White;
+        _hero.Modulate=active?new Color(1.1f,1.65f,1.9f):prism?new Color(.64f,1.28f,1.8f):Colors.White;
     }
 
     public void EndActors(int count)

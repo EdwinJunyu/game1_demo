@@ -30,6 +30,8 @@ public partial class Hud : Control
                    centerWidth==0?-1:centerWidth,size,c);
     }
     private Rect2 Bounds(int i) => Game.Screen switch {
+        Page.Equip=>new(525,502+i*88,870,74),
+        Page.Overlay=>SheetRow(i),
         Page.Title=>new(126,471+i*72,520,62),
         Page.Result or Page.DrillEnd=>new(677,653+i*84,566,68),
         _=>new(677,509+i*86,566,68)
@@ -56,7 +58,7 @@ public partial class Hud : Control
     public override void _Draw()
     {
         string sound=Game.Muted?"关闭":"开启";
-        if(Game.Screen==Page.Title)
+        if(Game.Screen is Page.Title or Page.Equip)
         {
             DrawTextureRect(_dusk,new Rect2(0,0,1920,1080),false);
             for(int i=0;i<90;i++) Box(i*10,0,10,1080,new Color(_ink,.54f*(1-i/90f)));
@@ -68,8 +70,9 @@ public partial class Hud : Control
             Text("异界东京",119,321,132,new Color("bc385c"),true);
             Text("异界东京",113,315,132,_white,true);
             Text("里东京   //   夜行撤离",132,390,32,_amber,true);
+            if(Game.Screen==Page.Equip) { Equip(); return; }
             Text("清除影怪，守住通道，带回分数。",130,444,25,_sub);
-            Option(0,"进入街区");
+            Option(0,"选择角色出发");
             Option(1,"时间表",new[]{"T01   基线","T02   延长","T03   短局"}[Game.PlanIndex]);
             Option(2,"街区种子",Run.Seeds[Game.SeedIndex].ToString());
             Option(3,"敌群上限",Game.Caps[Game.CapIndex].ToString());
@@ -77,13 +80,14 @@ public partial class Hud : Control
             Option(5,"穿群演练","10 次预警");
             Option(6,"退出游戏");
             Text(Game.Pad?"方向键  选择 / 切换     A  确认     B  返回":"↑ ↓  选择     ← →  切换     Enter  确认     F11  全屏",128,1010,22,_sub);
-            Text("M1   /   0.10",1715,1020,22,_white,true);
+            Text("M2   /   0.10",1715,1020,22,_white,true);
             return;
         }
         var r=Game.Match;
         PlayHud(r);
         if(Game.Screen==Page.Play) return;
         Box(0,0,1920,1080,new Color("030615bd"));
+        if(Game.Screen==Page.Overlay) { SheetView(r); return; }
         bool result=Game.Screen is Page.Result or Page.DrillEnd;
         Box(590,202,740,result?688:640,_plate);
         Box(590,202,740,6,_amber);
@@ -122,7 +126,7 @@ public partial class Hud : Control
             Option(0,"继续行动"); Option(1,"音效",sound);
             if(r.Drilling) Option(2,"结束演练");
             else if(r.CanAbandon) Option(2,"放弃并结算",danger:true);
-            else Text("F2  店铺三态       F3  光影       滚轮  缩放",677,747,23,_sub);
+            else Text(Game.Pad?"方向上  背包     View  地图     方向右  商店":"Tab  背包    M  地图    B  商店    1  医疗",677,747,23,_sub);
             if(r.Drilling) Text("金圈出现时闪避   ·   穿过敌群",677,795,23,_sub);
             else Text(Game.Pad?"RB  闪避      LB  冲刺      A  启动      Menu  暂停":"空格  闪避    Shift  冲刺    F6 / F7  标记",677,795,23,_sub);
         }
@@ -152,10 +156,11 @@ public partial class Hud : Control
         Text($"体力 {(int)action.Stamina}",67,225,22,stamina,true);
         Text(skill,180,225,22,_white);
         Text($"能量 {action.Energy}",302,225,22,_teal);
+        if(r.Kit!=null) SkillBar(r);
         if(r.Tick-action.LastPerfect<42)
         {
             Box(809,151,302,58,_plate);
-            Text("完美闪避   +25",809,191,27,_teal,true,302);
+            Text(r.Close?"完美闪避   +50":"完美闪避   +25",809,191,27,_teal,true,302);
         }
         // 将时钟与重叠时间并排，保留开局店招的完整轮廓。
         Box(724,32,472,78,_plate);
@@ -191,6 +196,8 @@ public partial class Hud : Control
                 r.Tick<105?$"现在按 {key} 闪避":r.Motion.Perfects>0?"完美闪避！":r.Hp<100?"受到攻击   ·   下一次再试":"已避开   ·   试着再晚一点";
             Banner(hint,r.Tick is >=98 and <105?_amber:_white);
         }
+        else if(r.Busy) Banner(r.Medical>0?$"医疗中   {r.Medical/60f:F1} 秒":$"搜箱中   {(90-r.Search)/60f:F1} 秒",_amber);
+        else if(r.Kit!=null && !r.Stranded && r.NearbyChest>=0) Banner(Game.Pad?"按住 A 搜箱":"按住 F 搜箱",_amber);
         else if(r.Stranded) Banner($"绝境生存   /   已无法撤离   ·   {(Game.Pad?"Menu":"Esc")} 可放弃并结算",_red);
         else if(g!=null)
         {
@@ -204,7 +211,7 @@ public partial class Hud : Control
             Banner(Game.Pad?"左杆移动   右杆瞄准   RB 闪避   LB 冲刺   A 启动":
                    "WASD 移动   鼠标瞄准   空格闪避   Shift 冲刺   F 启动",_white);
         if(Game.Toast!="") {Box(40,264,412,54,_plate);Text(Game.Toast,40,300,22,_amber,true,412);}
-        Text(Game.Pad?"Menu   暂停":"Esc   暂停",47,1033,24,_white,true);
+        Text(Game.Pad?"Menu  暂停    ↑  背包    View  地图    →  商店":"Esc  暂停    Tab  背包    M  地图    B  商店",47,1033,21,_white,true);
         if(Game.Screen!=Page.Play) return;
         var target=Game.Pad?Game.Map.GetCanvasTransform()*(G(r.Player)-new V(0,12)+G(r.Aim)*86):
                      GetViewport().GetMousePosition();

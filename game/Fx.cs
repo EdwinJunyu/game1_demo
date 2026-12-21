@@ -36,8 +36,36 @@ public partial class Fx : Node2D
             }
             DrawLine(center+new V(-37,-27),center+new V(37,-27),c,2);
         }
+        if(r.Kit!=null)
+        {
+            foreach(var box in r.Chests)
+            {
+                V at=G(box);
+                DrawRect(new Rect2(at-new V(11,15),new V(22,16)),new Color("17122e"));
+                DrawRect(new Rect2(at-new V(10,14),new V(20,13)),new Color("8664db"));
+                DrawRect(new Rect2(at-new V(10,10),new V(20,2)),new Color("291c52"));
+                DrawRect(new Rect2(at-new V(2,11),new V(4,5)),Amber);
+                DrawLine(at-new V(9,14),at+new V(9,-14),new Color("e4cbff"),2);
+            }
+            if(r.Tick<r.FieldEnd)
+            {
+                DrawCircle(G(r.Field),92,new Color("42e5ff21"));
+                DrawArc(G(r.Field),92,0,Mathf.Tau,64,Teal,1);
+                DrawArc(G(r.Field),88,-Mathf.Pi/2,Mathf.Tau*(r.FieldEnd-r.Tick)/210-Mathf.Pi/2,64,Teal,2);
+            }
+            foreach(var w in r.Waves)
+            {
+                float t=(r.Tick-w.Start)/20f;
+                Color c=w.Kind=="R"?Amber:Teal;
+                DrawArc(G(w.Center),w.Radius*(.3f+.7f*Mathf.Sqrt(t)),0,Mathf.Tau,64,new Color(c,1-t),2);
+            }
+        }
         foreach(var e in r.Enemies)
         {
+            var top=G(e.Foot)-new V(0,e.Hunter?60:42);
+            if(e.MarkUntil>r.Tick)
+                DrawPolyline([top+V.Up*4,top+V.Right*4,top+V.Down*4,top+V.Left*4,top+V.Up*4],Teal,1.75f);
+            if(e.StunUntil>r.Tick) DrawLine(top+V.Left*6,top+V.Right*6,Amber,2);
             if(e.Windup<=0) continue;
             var target=G(e.Target);
             DrawCircle(target,22,new Color("ff304838"));
@@ -86,6 +114,24 @@ public partial class Fx : Node2D
             {
                 V dir=V.FromAngle(i*Mathf.Tau/12);
                 DrawLine(G(r.Motion.From)+dir*(18+since*2),G(r.Motion.From)+dir*(27+since*2),new Color(Amber,1-since/22f),1);
+            }
+        }
+        if(r.Kit!=null)
+        {
+            // 焰的赤色双飘带与澪的环绕印片在相同武器下仍能区分角色。
+            float phase=r.Tick*.09f;
+            if(r.Close)
+            {
+                float side=r.Aim.X<0?1:-1;
+                for(int j=0;j<2;j++)
+                    DrawPolyline([p+new V(3*side,-19),p+new V(10*side,-18+j*2),
+                        p+new V((19-4*j)*side,-19+j*4+2*Mathf.Sin(phase))],j==0?Red:Amber,2);
+            }
+            else for(int j=0;j<3;j++)
+            {
+                V d=V.FromAngle(phase*.45f+j*Mathf.Tau/3);
+                V at=p+new V(18*d.X,6*d.Y-13);
+                DrawLine(at+new V(-1,2),at+new V(1,-2),Teal,2);
             }
         }
         // 玩家高亮始终在前景上方，密集人群中保留位置参照。

@@ -18,6 +18,7 @@ public partial class Game
 
     private void StartDrill()
     {
+        Clock=new();
         _trials.Clear();
         Trial=CrossCount=PerfectCount=0;
         Report=Toast="";
@@ -69,7 +70,7 @@ public partial class Game
             var dir=_smoke ? Path.Combine(CaptureDir,"drills"):ProjectSettings.GlobalizePath("user://drills");
             Directory.CreateDirectory(dir);
             var file=Path.Combine(dir,r.Id+".json");
-            File.WriteAllText(file,JsonSerializer.Serialize(new {Version="M1",Automated=_smoke,
+            File.WriteAllText(file,JsonSerializer.Serialize(new {Version="M2",Automated=_smoke,
                 PerfectCount,CrossCount,Trials=_trials},JsonOptions));
             Report="已保存演练记录  /  "+r.Id.ToString()[..8];
         }

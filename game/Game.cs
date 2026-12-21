@@ -13,7 +13,7 @@ namespace Overlap;
 
 public partial class Game : Node
 {
-    public enum Page { Title, Play, Pause, Confirm, Result, DrillEnd }
+    public enum Page { Title, Play, Pause, Confirm, Result, DrillEnd, Equip, Overlay }
     public Page Screen { get; private set; }
     public Run Match = null!;
     public Street Map = null!;
@@ -86,10 +86,10 @@ public partial class Game : Node
     {
         if(connected || !Pad || _controls.Device!=id) return;
         _controls.Disconnect();
-        if(Screen is Page.Play or Page.Confirm)
+        if(Screen is Page.Play or Page.Confirm or Page.Overlay)
         {
             _confirm=false;
-            Switch(Page.Pause);
+            PauseGame();
         }
     }
 
@@ -99,12 +99,13 @@ public partial class Game : Node
         Screen = page;
         Selection = 0;
         Input.MouseMode = page == Page.Play ? Input.MouseModeEnum.Hidden : Input.MouseModeEnum.Visible;
-        Map.Visible = page != Page.Title;
+        Map.Visible = page is not (Page.Title or Page.Equip);
     }
 
     public void Begin()
     {
-        Match = new(Run.Seeds[SeedIndex],Schedule.All[PlanIndex],Caps[CapIndex],pad:Pad);
+        Match = new(Run.Seeds[SeedIndex],Schedule.All[PlanIndex],Caps[CapIndex],pad:Pad,kit:new(Character,Skill));
+        Clock=new();
         _confirm = _moving = false;
         Zoom = 1;
         _light = true;
@@ -129,17 +130,23 @@ public partial class Game : Node
 
     public override void _Notification(int what)
     {
-        if (_bench==null && !_smoke && what == NotificationApplicationFocusOut && Screen is Page.Play or Page.Confirm)
+        if (_bench==null && !_smoke && what == NotificationApplicationFocusOut && Screen is Page.Play or Page.Confirm or Page.Overlay)
         {
             _confirm = false;
-            Switch(Page.Pause);
+            PauseGame();
         }
     }
 
     public override void _PhysicsProcess(double delta)
     {
         if (_bench!=null) { _bench.Physics(); return; }
-        if (_smoke || Screen != Page.Play) return;
+        if (_smoke || Screen is not (Page.Play or Page.Overlay) || !Clock.Pulse()) return;
+        if(Screen==Page.Overlay)
+        {
+            _moving=false;
+            Advance(new(default,Match.Aim,false,Pad:Pad));
+            return;
+        }
 
         // 通过当前画布的逆变换取得鼠标世界位置，枪口与伤害使用同一瞄准向量。
         var cursor = Num(Map.GetGlobalMousePosition());
@@ -157,6 +164,9 @@ public partial class Game : Node
         bool locked = r.Locked != null, stranded = r.Stranded;
         int rejected=r.Motion.Rejected;
         r.Step(input,_clock.Elapsed.TotalSeconds);
+        if(r.FeedbackTick==r.Tick) Message(r.Feedback);
+        if(r.Kit!=null && (r.QReady-r.Tick is 180 or 240 && input.Q || r.EReady-r.Tick==360)) Sound(8);
+        if(r.RReady-r.Tick==480) Sound(9);
         if(r.Motion.Rejected!=rejected)
             Message(r.Motion.Cooldown>0?"闪避冷却中":"体力不足  ·  暂停冲刺");
         if(r.Motion.Ticks==Mobility.Duration) Sound(8);
@@ -164,11 +174,15 @@ public partial class Game : Node
         if (r.Tick >= _until) Toast = "";
         if (r.Hp < hp) { Sound(3); if(r.Gates.Any(g=>g.Charge>0)) Message(Pad?"受击中断  ·  继续按住 A":"受击中断  ·  继续按住 F"); }
         else if (r.Kills > kills) Sound(2);
-        else if (r.Tick % 8 == 1) Sound(0);
+        else if (r.Kit==null?r.Tick%8==1:r.Effects.Exists(b=>b.Tick==r.Tick && !b.Hit)) Sound(0);
         if (r.Locked != null && !locked) { Sound(1); Message("通道已锁定  ·  留在光圈内"); }
         if (r.Stranded && !stranded) Sound(3);
         if(r.Drilling) { RecordTrial(input); return; }
-        if (r.Result == null) return;
+        if (r.Result == null)
+        {
+            if(r.Offer()) { Open(r.Evolving?Core.Panel.Evolution:Core.Panel.Upgrade); Sound(1); }
+            return;
+        }
         _clock.Stop();
         Switch(Page.Result);
         Sound(r.Result.Result == Ending.Escaped ? 1 : 3);
@@ -186,7 +200,8 @@ public partial class Game : Node
             // 每局一份独立文件。只写本地，重复写入不会覆盖已存在的结算。
             string path = Path.Combine(directory,r.Id + ".json");
             var bytes = JsonSerializer.SerializeToUtf8Bytes(new {
-                Version="M1-v0.10", Automated=_smoke, TickRate=Run.Hz, r.Seed, r.Plan, r.Cap,
+                Version="M2-v0.10", Economy=Pack.Version, r.Kit, r.ESlot, r.Build, r.Level, r.Gold, r.Refreshes,
+                r.Strikes, r.Bag, Automated=_smoke, TickRate=Run.Hz, r.Seed, r.Plan, r.Cap,
                 r.Result, r.Events, r.Hp, r.Pending, r.KeyboardTicks, r.PadTicks, r.BlockedTicks, r.LongestBlock,
                 Actions=new {r.Motion.Attempts,r.Motion.Dodges,r.Motion.Crossed,r.Motion.Perfects,
                              r.Motion.Rejected,r.Motion.SprintTicks,r.Motion.Stamina,r.Motion.Energy},
@@ -210,7 +225,7 @@ public partial class Game : Node
     {
         _bench?.Process();
         if (_smoke) TestFrame();
-        if (Screen==Page.Play) PaintWorld();
+        if (Screen is Page.Play or Page.Overlay) PaintWorld();
         _hud.QueueRedraw();
     }
 
@@ -225,12 +240,12 @@ public partial class Game : Node
             Map.Actor(i,G(e.Foot),Match.Tick/11+i,e.Hunter,e.Flash>0);
         }
         Map.EndActors(Match.Enemies.Count);
-        Map.ShowDodge(Match.Motion.Dodging);
+        Map.ShowDodge(Match.Motion.Dodging,Match.Kit?.Hero==Hero.Prism);
         _fx.QueueRedraw();
     }
 
     public int Choices => Screen switch {
-        Page.Title=>7, Page.Pause=>Match.Drilling || Match.CanAbandon ? 3 : 2, Page.Play=>0, _=>2
+        Page.Title=>7, Page.Equip=>4, Page.Overlay=>PanelRows, Page.Pause=>Match.Drilling || Match.CanAbandon ? 3 : 2, Page.Play=>0, _=>2
     };
     public void Activate(int row,int step=1)
     {
@@ -239,8 +254,15 @@ public partial class Game : Node
         Sound(4);
         switch (Screen)
         {
+            case Page.Equip:
+                if(row==0) Character=Character==Hero.Ember?Hero.Prism:Hero.Ember;
+                if(row==1) Skill=Skill==Technique.Blink?Technique.Pulse:Technique.Blink;
+                if(row==2) Begin();
+                if(row==3) Switch(Page.Title);
+                break;
+            case Page.Overlay: SelectPanel(row); break;
             case Page.Title:
-                if(row==0) Begin();
+                if(row==0) Switch(Page.Equip);
                 if(row==1) PlanIndex=(PlanIndex+3+step)%3;
                 if(row==2) SeedIndex=(SeedIndex+5+step)%5;
                 if(row==3) CapIndex=(CapIndex+3+step)%3;
@@ -249,7 +271,7 @@ public partial class Game : Node
                 if(row==6) GetTree().Quit();
                 break;
             case Page.Pause:
-                if (row==0) Switch(Page.Play);
+                if (row==0) Resume();
                 if (row==1) Muted=!Muted;
                 if (row==2 && Match.Drilling) Switch(Page.Title);
                 else if (row==2 && Match.CanAbandon) Switch(Page.Confirm);
@@ -257,7 +279,7 @@ public partial class Game : Node
             case Page.Confirm:
                 // 确认提交到下一个模拟步，优先处理同帧致命攻击。
                 _confirm = row==1 && Match.CanAbandon;
-                Switch(Page.Play);
+                if(_confirm) { Clock=new(); Switch(Page.Play); } else Resume();
                 break;
             case Page.DrillEnd:
                 if(row==0) StartDrill(); else Switch(Page.Title);
@@ -289,17 +311,24 @@ public partial class Game : Node
             GetWindow().Mode=GetWindow().Mode==Window.ModeEnum.Fullscreen ? Window.ModeEnum.Windowed : Window.ModeEnum.Fullscreen;
             return;
         }
+        if(k==Key.F10)
+        {
+            if(Screen==Page.Overlay) { PauseGame(); return; }
+            if(Screen!=Page.Pause && Screen!=Page.Confirm) return;
+            k=Key.Escape;
+        }
+        if(MenuKey(k)) return;
         if(k==Key.Escape)
         {
-            if(Screen is Page.Pause or Page.Confirm) Switch(Page.Play);
-            else if(Screen==Page.Play) Switch(Page.Pause);
+            if(Screen is Page.Pause or Page.Confirm) Resume();
+            else if(Screen==Page.Play) PauseGame();
             else if(Screen is Page.Result or Page.DrillEnd) Switch(Page.Title);
             return;
         }
         if (Choices>0)
         {
             if(k==Key.Down || k==Key.Up) Selection=(Selection+Choices+(k==Key.Up?-1:1))%Choices;
-            if(k==Key.Enter || k==Key.Space || (Screen==Page.Title && Selection is >=1 and <=3 && k is Key.Left or Key.Right))
+            if(k==Key.Enter || k==Key.Space || ((Screen==Page.Title && Selection is >=1 and <=3 || Screen==Page.Equip && Selection<2) && k is Key.Left or Key.Right))
                 Activate(Selection,k==Key.Left?-1:1);
             return;
         }

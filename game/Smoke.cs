@@ -10,10 +10,69 @@ namespace Overlap;
 public partial class Game
 {
     private bool _smoke;
-    private int _frame;
+    private int _frame=-37;
+    // 用真实事件检查入口、慢速面板与升级。仅在这段预检注入经验和能量。
+    private bool MenuSmoke(Action<string> shot,Action<Key> press)
+    {
+        void Button(JoyButton button)=>_Input(new InputEventJoypadButton {ButtonIndex=button,Pressed=true});
+        switch(_frame)
+        {
+            case -33: press(Key.Enter);press(Key.Right);break;
+            case -30: shot("equip");press(Key.Down);press(Key.Right);press(Key.Down);press(Key.Enter);break;
+            case -27:
+                if(Match.Kit!=new Loadout(Hero.Prism,Technique.Pulse)) return false;
+                press(Key.Tab);
+                break;
+            case -24:
+                shot("bag");
+                if(Clock.Rate!=7) return false;
+                press(Key.Escape);
+                if(Clock.Rate!=0) return false;
+                press(Key.Escape);
+                if(Clock.Rate!=7) return false;
+                press(Key.Tab);
+                if(Clock.Rate!=10) return false;
+                Button(JoyButton.Back);
+                break;
+            case -21:
+                shot("map");
+                if(Clock.Top!=Core.Panel.Map) return false;
+                Button(JoyButton.Start);
+                if(Screen!=Page.Pause) return false;
+                Button(JoyButton.Start); Button(JoyButton.B);
+                Match.Reward(100);
+                Advance(default);
+                break;
+            case -18: shot("upgrade");press(Key.Enter);Advance(default);break;
+            case -15: shot("evolve");press(Key.Down);press(Key.Enter);Advance(default);break;
+            case -12: press(Key.Enter);Advance(default);press(Key.Enter);press(Key.B);break;
+            case -9:
+                shot("shop"); press(Key.Down);press(Key.Enter);press(Key.B);
+                if(Match.BellForm!=Branch.Return || Match.ESlot!=Support.Shock || Screen!=Page.Play) return false;
+                Match.Motion.Gain(100);
+                foreach(var axis in new[]{JoyAxis.TriggerLeft,JoyAxis.TriggerRight})
+                    _Input(new InputEventJoypadMotion{Axis=axis,AxisValue=1});
+                Button(JoyButton.Y);Button(JoyButton.X);
+                var action=_controls.Consume(default,false);
+                if(!action.Q || !action.E || !action.R || !action.Heal || _controls.Consume(default,false).Q) return false;
+                Advance(action);
+                if(Match.QReady==0 || Match.EReady==0 || Match.RReady==0) return false;
+                break;
+            case -6:
+                shot("burst");
+                press(Key.Q);press(Key.E);press(Key.R);press(Key.Key1);
+                var keys=_controls.Consume(default,false);
+                if(!keys.Q || !keys.E || !keys.R || !keys.Heal) return false;
+                Character=Hero.Ember;Skill=Technique.Blink;
+                Switch(Page.Title);
+                GD.Print("M2 menus=True rates=True casting=True evolution=True");
+                break;
+        }
+        return true;
+    }
     private bool _win, _restart, _death, _cancelled;
     // 每次回归独立存档，避免截图被覆盖或把前一次的演练当成重复结果。
-    private readonly string _batch="M1-smoke-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
+    private readonly string _batch="M2-smoke-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
     private string CaptureDir => Path.Combine(OS.GetExecutablePath().GetBaseDir(),"captures",_batch);
     // 走与玩家相同的事件入口。没有模拟驱动、USB 延迟或真实握持。
     private void TestDevice(Action<string> shot)
@@ -114,9 +173,14 @@ public partial class Game
         }
         void Press(Key key)=>_Input(new InputEventKey{Keycode=key,Pressed=true});
         // 只注入动作，并复用真实模拟步和 UI 逻辑。批量推进的时间不可用于真人节奏分析。
-        switch (++_frame)
+        if(++_frame<=0)
         {
-            case 8: Shot("title"); Press(Key.Enter); break;
+            if(!MenuSmoke(Shot,k=>Press(k))) { GD.PrintErr($"Menu smoke failed {_frame} {Screen}"); GetTree().Quit(1); }
+            return;
+        }
+        switch (_frame)
+        {
+            case 8: Shot("title"); Press(Key.Enter); Activate(2); break;
             case 12: Shot("street"); Press(Key.F2); break;
             case 15: Shot("closed"); Press(Key.F2); break;
             case 18: Shot("open"); Press(Key.F2); Press(Key.F6); Press(Key.F7); break;
@@ -139,7 +203,7 @@ public partial class Game
                 _death=Match.Result is { Result:Ending.Killed,Score:0 } && !Match.CanAbandon;
                 Press(Key.Enter);
                 // 仅这个 UI 用例缩短关门时间，不改正式时间表。先取消再重开确认。
-                Match=new Run(1729,new Schedule("smoke",1,2,3,4));
+                Match=new Run(1729,new Schedule("smoke",1,2,3,4),kit:new(Character,Skill));
                 Match.Enemies.Add(new(new N(14,0)));
                 for(int i=0;i<240;i++) Advance(new(default,N.UnitX,false));
                 Press(Key.Escape);
@@ -180,6 +244,7 @@ public partial class Game
             var move=gate.Contains(Match.Player)?N.Zero:gate.Center-Match.Player;
             _moving=move!=N.Zero;
             Advance(new(move,(foe?.Foot??N.Zero)-Match.Player,true));
+            if(Screen==Page.Overlay) Activate(0);
         }
     }
 }

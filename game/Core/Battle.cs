@@ -90,6 +90,8 @@ public sealed partial class Run
         {
             if(Tick<RReady) Hint("大招冷却中");
             else if(Motion.Energy<100) Hint("需要 100 能量");
+            else if(Close && !Enemies.Any(f=>V.Distance(Player,f.Foot)<=145 && City.Trace(Player,f.Foot)==1))
+                Hint("靠近敌人再释放破阵");
             else if(!Close && !Enemies.Any(f=>V.Distance(Player,f.Foot)<=440 && City.Trace(Player,f.Foot)==1))
                 Hint("射程内没有目标");
             else
@@ -197,6 +199,12 @@ public sealed partial class Run
                     if(Tick-_lastMark<=90) Motion.Gain(range>=100?7:2);
                     _lastMark=Tick;
                     f.MarkUntil=Tick+180;
+                }
+                // 测试标签「声波 × 冷凝」引发碎冰，沿用同一强敌控制阈值。
+                if(InsideField(f))
+                {
+                    Control(f);
+                    Waves.Add(new(f.Foot,20,Tick,"ice"));
                 }
                 if(crit) Motion.Gain(4);
                 int amount=1+Power+Resonance+(boost?2:0)+(crit?1:0);

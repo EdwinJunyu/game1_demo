@@ -130,10 +130,12 @@ public partial class Hud : Control
         for(int i=0;i<20;i++) Box(68+i*18,102,16,13,r.Hp>i*5 ? (r.Hp<=30?_red:_teal):new Color("2e3550"));
         Text($"可带走  {r.Points}",67,157,24,_amber,true);
         Text($"失败损失  {r.Points}",252,157,23,_red);
-        Box(739,38,442,124,_plate);
-        Text(TimeText(r.Tick/60),739,102,53,_white,true,442);
+        // 将时钟与重叠时间并排，保留开局店招的完整轮廓。
+        Box(724,32,472,78,_plate);
+        Text(TimeText(r.Tick/60),724,85,43,_white,true,184);
+        Box(910,51,2,40,new Color("394860"));
         Text(r.Overlap?"完全重叠  /  灾变中":(r.Warning?"预警  ·  ":"")+"完全重叠  "+TimeText(r.Plan.Collapse),
-             739,143,24,r.Warning?_red:_sub,true,442);
+             916,80,23,r.Warning?_red:_sub,true,276);
 
         int n=0;
         foreach(var gate in r.Gates.Where(g=>g.Known))
@@ -162,7 +164,7 @@ public partial class Hud : Control
         }
         else if(r.Tick<900)
             Banner("WASD 移动    鼠标瞄准 · 自动开火    寻找撤离光圈",_white);
-        if(Game.Toast!="") {Box(660,198,600,54,_plate);Text(Game.Toast,660,234,23,_amber,true,600);}
+        if(Game.Toast!="") {Box(40,194,412,54,_plate);Text(Game.Toast,40,230,22,_amber,true,412);}
         Text("Esc   暂停",47,1033,24,_white,true);
         if(Game.Screen!=Page.Play) return;
         var target=GetViewport().GetMousePosition();

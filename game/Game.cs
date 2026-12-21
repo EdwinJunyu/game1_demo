@@ -36,6 +36,21 @@ public partial class Game : Node
     public override void _Ready()
     {
         Map = GetNode<Street>("Street");
+        var args = OS.GetCmdlineUserArgs();
+        if (args.Contains("--bench") || args.Contains("--film"))
+        {
+            SetProcess(false);
+            SetPhysicsProcess(false);
+            SetProcessInput(false);
+            AddChild(new Study(Map,args.Contains("--film"),args.Contains("--quick")));
+            _fx.Free(); _hud.Free(); _sounds.Free();
+            return;
+        }
+        if (GetWindow().Mode==Window.ModeEnum.Windowed)
+        {
+            GetWindow().Size=new Vector2I(1280,720);
+            GetWindow().MoveToCenter();
+        }
         Map.AddChild(_fx);
         _fx.Game = this;
         var layer = new CanvasLayer();

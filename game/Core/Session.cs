@@ -13,6 +13,7 @@ public sealed class SessionClock
     public Panel? Top => _stack.Count==0?null:_stack[^1];
     public int Rate => _stack.Count==0?10:_stack.All(p=>p is Panel.Bag or Panel.Filter or Panel.Map)?7:0;
     private int _tenths;
+    public int Fraction {get=>_tenths;init=>_tenths=value;}
     public bool Open(Panel panel,bool busy=false)
     {
         if(_stack.Contains(panel) || busy && panel is Panel.Bag or Panel.Map) return false;

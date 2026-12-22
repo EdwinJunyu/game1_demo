@@ -6,11 +6,11 @@ using V=System.Numerics.Vector2;
 namespace Overlap.Core;
 
 public enum Source { Ground, Mineral, Wood, Herb, Relic, Chest, Enemy }
-public sealed class Pickup(V at,int id,int count,Source origin)
+public sealed class Pickup(V at,int id,int count,Source kind)
 {
     public V At=at;
     public int Id=id, Count=count, Hits, Ready, Harvests;
-    public Source Kind=origin;
+    public Source Kind=kind;
     public int Duration=>Kind switch {Source.Herb=>60,Source.Relic=>300,Source.Chest=>90,_=>0};
     public bool Breakable=>Kind is Source.Mineral or Source.Wood;
 }
@@ -74,13 +74,15 @@ public sealed partial class Run
         }
     }
 
+    private int DropRoll() { _dropCalls++; return _drops.Next(2); }
+
     internal void Drop(Foe foe)
     {
         int zone=foe.Home;
         if(Stranded || foe.Hunter || Regional[zone]>=Pack.RegionLimit) return;
-        if(Regional[zone]>=Pack.NormalDrops && _drops.Next(2)!=0) return;
+        if(Regional[zone]>=Pack.NormalDrops && DropRoll()!=0) return;
         Regional[zone]++;
-        Sites.Add(new(foe.Foot,_drops.Next(2),1,Source.Enemy));
+        Sites.Add(new(foe.Foot,DropRoll(),1,Source.Enemy));
     }
 
     private void Mine(V dir,float length)

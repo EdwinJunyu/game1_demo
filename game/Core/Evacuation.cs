@@ -21,7 +21,7 @@ public sealed class Gate(string name, Vector2 center, int end)
     public readonly int Deadline = end * Run.Hz;
     public bool Known, Closed, Locked;
     public int Charge, Held, Outside;
-    private int _retain;
+    internal int Retain;
 
     public bool Contains(Vector2 p) => Vector2.DistanceSquared(Center, p) <= Radius * Radius;
 
@@ -40,14 +40,14 @@ public sealed class Gate(string name, Vector2 center, int end)
             if (Closed) return false;
             if (starting && inside && !interrupted)
             {
-                _retain = Run.Hz;
+                Retain = Run.Hz;
                 if (++Charge == StartTicks)
                 {
                     Charge = 0;
                     Locked = true;
                 }
             }
-            else if (--_retain <= 0) Charge = 0;
+            else if (--Retain <= 0) Charge = 0;
             return false;
         }
 

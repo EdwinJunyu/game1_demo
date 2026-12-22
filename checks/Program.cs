@@ -250,4 +250,5 @@ BattleChecks.Verify(Check);
 SessionChecks.Verify(Check);
 SettlementChecks.Verify(Check);
 HarvestChecks.Verify(Check);
+CampaignChecks.Verify(Check);
 Console.WriteLine($"{checks} checks passed");

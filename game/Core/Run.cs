@@ -9,7 +9,7 @@ public sealed class Foe(Vector2 foot, bool hunter = false)
 {
     public Vector2 Foot = foot, Target;
     public readonly bool Hunter = hunter;
-    public readonly int Home=Run.Region(foot);
+    public int Home=Run.Region(foot);
     public int Windup, Recover, Flash;
     public int Life = 2;
     public int Recheck, MarkUntil, StunUntil, Buildup, Serial;
@@ -26,7 +26,7 @@ public sealed partial class Run
     public const int Hz = 60;
     public static readonly int[] Seeds = [1729, 2861, 4133, 6299, 8111];
     public static readonly Vector2 Limit = new(1120, 720);
-    public Guid Id { get; } = Guid.NewGuid();
+    public Guid Id { get; private set; } = Guid.NewGuid();
     public readonly int Seed, Cap;
     public readonly Schedule Plan;
     public readonly Gate[] Gates;
@@ -260,6 +260,7 @@ public sealed partial class Run
         }
         if (Overlap && (Tick - Plan.Collapse * Hz) % (Hz * 30) == 0) _hunters++;
         if (Enemies.Count >= Cap || (Pending == 0 && _hunters == 0)) return;
+        _spawnCalls++;
         float angle = _random.NextSingle() * MathF.Tau;
         var dir = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
         float distance = Tick <= 6 ? 128 + Tick * 6 : 195 + MathF.Abs(dir.X) * 155;

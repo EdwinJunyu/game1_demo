@@ -4,7 +4,7 @@ using V=System.Numerics.Vector2;
 
 namespace Overlap.Core;
 
-public sealed class Mobility
+public sealed partial class Mobility
 {
     public const int Duration=12, PerfectWindow=7, Price=30;
     public int Ticks { get; private set; }

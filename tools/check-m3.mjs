@@ -1,11 +1,15 @@
 // 对一次独立解压包的 --smoke 输出进行复算。可选第二个参数为 --routes 输出。
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 
 const [, , root, csv] = process.argv
 const read=file=>JSON.parse(readFileSync(join(root,file),'utf8'))
-const depot=read('base/stock.json')
+// 同时支持旧版独立仓库及 M4 三槽联测，交付材料与本局带回分别计账。
+const campaign=existsSync(join(root,'base/campaign-v1.json'))
+  ? JSON.parse(Buffer.from(read('base/campaign-v1.json').Data,'base64').toString('utf8')) : null
+const slot=campaign?.Slots[0]
+const depot=slot?.Home ?? read('base/stock.json')
 const runs=readdirSync(root).filter(n=>n.endsWith('.json')).map(read)
 assert.deepEqual(runs.map(r=>r.Result.Result).sort(),['Abandoned','Escaped','Killed'])
 assert.equal(Object.keys(depot.Settled).length,3)
@@ -31,6 +35,21 @@ for(const run of runs){
   assert.deepEqual(m.Wear,Array(5).fill(win?0:10))
   if(r.Result==='Abandoned') assert.deepEqual([before,score],[20,7])
   console.log(m.Outcome,before,score,m.LastAction)
+}
+if(slot){
+  assert.equal(campaign.Version,1)
+  assert.equal(campaign.Slots.length,3)
+  assert.equal(campaign.Achievements.length,3)
+  assert.deepEqual(slot.Delivered,[5,0,0])
+  assert.equal(slot.Staffed,true)
+  assert.equal(slot.Pin,1)
+  assert.equal(slot.Active.Kit.Hero,1)
+  assert.deepEqual(slot.Heroes.map(h=>h.Expeditions),[3,0])
+  const resumed=JSON.parse(Buffer.from(slot.Active.Simulation,'base64').toString('utf8'))
+  assert.equal(resumed.Events.filter(e=>e.Event==='K01 投影补给').length,1)
+  assert.equal(resumed.Movement.Energy,50)
+  totals[0]-=5
+  console.log('M4 delivery, independent careers and resumed supply checked')
 }
 assert.deepEqual(depot.Stock,totals)
 assert.equal(depot.RepairSpent,100)

@@ -24,6 +24,7 @@ public partial class Game
         Report=Toast="";
         _clock.Restart();
         _confirm=false;
+        Map.Arrange(StreetPlan.Open);
         Map.SetStore(_shop=2);
         Map.SetLighting(_light=true);
         Zoom=1;

@@ -15,6 +15,7 @@ public partial class Street : Node2D
     private readonly Dictionary<Sprite2D,LightOccluder2D> _shadows=[];
     private readonly Dictionary<Sprite2D,PointLight2D> _machines=[];
     private Sprite2D _front = null!, _awning = null!, _hero = null!;
+    private Sprite2D _lettering=null!;
     private PointLight2D _sign = null!, _torch = null!;
     public static readonly Vector2 StoreFoot = Game.G(StreetPlan.Store);
     private bool _lit = true;
@@ -41,6 +42,10 @@ public partial class Street : Node2D
         foreach(var prop in StreetPlan.Open.Props) Prop(prop.Art,Game.G(prop.Foot));
         _front = Prop("shop2", StoreFoot);
         _awning = Prop("roof2", StoreFoot);
+        // 三态共用同一块 NIGHT MART 字牌，只切换亮度和色温。
+        _lettering=new Sprite2D {Texture=Art("roof1"),RegionEnabled=true,Centered=false,
+            RegionRect=new Rect2(2,32,172,17),Position=new(-86,-80)};
+        _awning.AddChild(_lettering);
         _hero = Sprite("runner0", default);
         // 共用径向衰减纹理。光影多边形仅用于绘制，脚底碰撞由 StreetPlan 处理。
         var image = Image.CreateEmpty(256, 256, false, Image.Format.Rgba8);
@@ -113,6 +118,7 @@ public partial class Street : Node2D
     {
         _front.Texture = Art("shop" + state);
         _awning.Texture = Art("roof" + state);
+        _lettering.Modulate=state==0?new Color(.56f,.57f,.68f):state==2?new Color(.5f,1,1.8f):Colors.White;
         _sign.Color = new Color(new[]{"38415a","ffb751","49eaff"}[state]);
     }
 

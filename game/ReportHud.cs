@@ -16,30 +16,6 @@ public partial class Hud
         Text(title,535,259,54,_white,true);
     }
 
-    private void Warehouse()
-    {
-        var d=Game.Home;
-        ReportFrame(_teal,"BASE   •   站前补给站","基地仓库");
-        Text($"基地币  {d.Coins}        已结算  {d.Settled.Count} 局        累计维修  {d.RepairSpent}",535,326,26,_amber);
-        for(int i=0;i<5;i++)
-        {
-            Box(535+i*172,357,160,99,new Color("162742"));
-            Text(Pack.Items[i].Name,535+i*172,394,23,_sub,false,160);
-            Text(d.Stock[i].ToString(),535+i*172,439,30,_teal,true,160);
-        }
-        Text("出发锁定  /  回声铃永久保留，自动携带最多 2 瓶库存药品",535,505,24,_white);
-        string[] gear=["防具","鞋","饰品一","饰品二","背包"];
-        for(int i=0;i<5;i++)
-        {
-            Text(gear[i]+"耐久",535+i*172,551,21,_sub,false,160);
-            Text(d.Condition[i].ToString(),535+i*172,587,24,d.Condition[i]==0?_red:_white,true,160);
-        }
-        Text(Game.DepotMessage,535,633,23,_amber);
-        Option(0,"准备出发");
-        Option(1,d.Broken && d.Coins<d.RepairCost?"换免费基础套装":"修理全部装备",d.Broken && d.Coins<d.RepairCost?"免费":d.RepairCost+" 基地币");
-        Option(2,"返回标题");
-    }
-
     private void Debrief(Run r)
     {
         var cargo=r.Manifest!;
@@ -114,5 +90,7 @@ public partial class Hud
         string msg=t.Late?"按当前计划来不及":$"启动余量 {t.Spare:F1}s";
         if(next!=null && now!=null) msg+=$"    直走 {now.Spare:F1}s";
         Text(msg,1370,y+55,21,t.Late?_red:_teal,true);
+        if(next==null && r.ViaShop(gate) is double spare)
+            Text(spare<=0?"经 K01 来不及":$"经 K01 余 {spare:F1}s",1638,y+55,20,spare<=0?_red:_amber);
     }
 }

@@ -18,6 +18,7 @@ public sealed class Career
 public sealed partial class Slot
 {
     public Depot Home {get;set;}=new();
+    public int NextSeed {get;set;}
     public Hero Selected {get;set;}
     public Career[] Heroes {get;set;}=[new(),new()];
     public Checkpoint? Active {get;set;}
@@ -50,6 +51,7 @@ public sealed partial class Slot
         if(Home.Settled.ContainsKey(r.Id)) return false;
         if(r.Kit?.Hero!=Selected || Active?.Id!=r.Id) throw new InvalidOperationException("结算编号不匹配");
         Home.Apply(cargo);
+        NextSeed=(Array.IndexOf(Run.Seeds,r.Seed)+1)%Run.Seeds.Length;
         foreach(var row in cargo.Rows) if(row.Earned>0) Catalog.Add(row.Id);
         var hero=Heroes[(int)Selected];
         hero.Expeditions++;
@@ -63,6 +65,7 @@ public sealed partial class Slot
 public sealed class Campaign
 {
     public int Version {get;set;}=1;
+    public int LastSlot {get;set;}
     public long Revision {get;set;}
     public Slot[] Slots {get;set;}=[new(),new(),new()];
     public HashSet<string> Achievements {get;set;}=[];
@@ -89,11 +92,11 @@ public sealed class Campaign
         if(file?.Data==null || file.Digest!=Convert.ToHexString(SHA256.HashData(file.Data)))
             throw new InvalidDataException("存档校验失败");
         var book=JsonSerializer.Deserialize<Campaign>(file.Data,Json);
-        if(book?.Version!=1 || book.Slots is not {Length:3} || book.Achievements==null)
+        if(book?.Version!=1 || (uint)book.LastSlot>=3 || book.Slots is not {Length:3} || book.Achievements==null)
             throw new InvalidDataException("存档格式不兼容");
         foreach(var slot in book.Slots)
         {
-            if(slot?.RecipeVersion!=Slot.Recipes || slot.Delivered?.Length!=Slot.Board.Length
+            if(slot?.RecipeVersion!=Slot.Recipes || (uint)slot.NextSeed>=Run.Seeds.Length || slot.Delivered?.Length!=Slot.Board.Length
                 || slot.Delivered.Where((n,i)=>n<0 || n>Slot.Board[i].Cost).Any() || slot.Pin< -1 || slot.Pin>=Slot.Board.Length
                 || slot.Heroes is not {Length:2} || !Enum.IsDefined(slot.Selected) || slot.Home?.Stock is not {Length:5}
                 || slot.Home.Condition is not {Length:5} || slot.Home.Settled==null || slot.Home.Coins<0

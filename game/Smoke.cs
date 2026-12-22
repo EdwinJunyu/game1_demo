@@ -87,14 +87,14 @@ public partial class Game
                 if(!keys.Q || !keys.E || !keys.R || !keys.Heal) return false;
                 Character=Hero.Ember;Skill=Technique.Blink;
                 Switch(Page.Title);
-                GD.Print("M3 menus=True rates=True casting=True evolution=True");
+                GD.Print("M4 menus=True rates=True casting=True evolution=True");
                 break;
         }
         return true;
     }
     private bool _win, _restart, _death, _cancelled;
     // 每次回归独立存档，避免截图被覆盖或把前一次的演练当成重复结果。
-    private readonly string _batch="M3-smoke-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
+    private readonly string _batch="M4-smoke-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
     private string CaptureDir => Path.Combine(OS.GetExecutablePath().GetBaseDir(),"captures",_batch);
     // 走与玩家相同的事件入口。没有模拟驱动、USB 延迟或真实握持。
     private void TestDevice(Action<string> shot)
@@ -203,9 +203,9 @@ public partial class Game
         switch (_frame)
         {
             case 8: Shot("title"); Press(Key.Enter); Activate(2); break;
-            case 12: Shot("street"); Press(Key.F2); break;
-            case 15: Shot("closed"); Press(Key.F2); break;
-            case 18: Shot("open"); Press(Key.F2); Press(Key.F6); Press(Key.F7); break;
+            case 12: Shot("closed"); Press(Key.F2); break;
+            case 15: Shot("open"); Press(Key.F2); break;
+            case 18: Shot("street"); Press(Key.F2); Press(Key.F6); Press(Key.F7); break;
             case 22: Press(Key.Escape); break;
             case 25: Shot("pause"); Press(Key.Escape); break;
             case 27: Shot("wave"); break;
@@ -225,9 +225,10 @@ public partial class Game
             case 103:
                 Shot("death");
                 _death=Match.Result?.Result==Ending.Killed && Match.Result.Score==Match.Protected && Home.Condition.All(v=>v==90) && !Match.CanAbandon;
-                Press(Key.Enter);
+                Switch(Page.Play);
                 // 仅这个 UI 用例缩短关门时间，不改正式时间表。先取消再重开确认。
                 Match=new Run(1729,new Schedule("smoke",1,2,3,4),kit:new(Character,Skill),depot:Home);
+                if(!SaveRun()) { GetTree().Quit(1);return; }
                 Array.Fill(Match.Regional,Pack.RegionLimit);
                 Match.Bag.Add(0,9); Match.Bag.Add(0,3,true);Match.Bag.Add(2,1);
                 Match.Enemies.Add(new(new N(14,0)));
@@ -258,12 +259,50 @@ public partial class Game
                 Shot("base");
                 Activate(1);
                 if(Home.RepairSpent!=100 || Home.Condition.Any(v=>v!=100)) { GetTree().Quit(1); return; }
-                GD.Print("M3 ledger=True wear=True repair=True");
+                GD.Print("M4 ledger=True wear=True repair=True");
+                Activate(2);
+                return;
+            case 117:
+                Shot("board");
+                Activate(0);
+                Activate(3);
                 Press(Key.Escape);
+                Activate(4);
+                if(!Current.Staffed || Current.Pin!=1 || Current.Active!=null) { GetTree().Quit(1);return; }
+                return;
+            case 120:
+                Shot("lit");
+                Activate(0);Activate(0);Activate(2);
+                for(int i=0;i<14;i++) Advance(new(-N.UnitY,default,false));
+                Press(Key.Escape);Activate(2);
+                return;
+            case 123:
+                Shot("slots");
+                if(Screen!=Page.Slots || Current.Select(Hero.Ember) || Current.Sell(0)) { GetTree().Quit(1);return; }
+                Activate(1);
+                if(Home.Settled.Count!=0 || Current.Complete(0)) { GetTree().Quit(1);return; }
+                Activate(5);Activate(0);
+                if(Screen!=Page.Pause || Match.Tick!=14 || Match.Kit?.Hero!=Hero.Prism || !Match.Projection)
+                    { GetTree().Quit(1);return; }
+                Press(Key.Escape);
+                return;
+            case 126:
+                Shot("projection");
+                foreach(var exit in Match.Gates) exit.Known=true;
+                return;
+            case 129:
+                Shot("detour");
+                Advance(new(default,default,true));
+                Press(Key.Escape);Activate(2);Activate(0);Press(Key.Escape);
+                Advance(new(default,default,true));
+                if(!Match.Supplied || Match.Motion.Energy!=50 || Match.Events.Count(e=>e.Event=="K01 投影补给")!=1)
+                    { GetTree().Quit(1);return; }
+                GD.Print("M4 slots=True resume=True projects=True supply=True");
+                Press(Key.Escape);Activate(2);Press(Key.Escape);
                 break;
         }
-        if(_frame is >=111 and <114) return;
-        if(_frame>=114)
+        if(_frame is >=111 and <129) return;
+        if(_frame>=129)
         {
             if(_frame>350) { GD.PrintErr("Drill timeout"); GetTree().Quit(1); return; }
             TestDevice(Shot);

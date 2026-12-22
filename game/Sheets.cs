@@ -29,7 +29,8 @@ public partial class Hud
         Text(ember?"焰   /   近身反击":"澪   /   远端连锁",745,321,40,accent,true);
         Text(ember?"贴身普攻更强，完美闪避积攒双倍能量。":"瞄准远处挂印，连续命中远敌加快蓄能。",745,378,24,_white);
         Text(ember?"R  破阵   ·   震晕并重击周围的敌人":"R  星链   ·   优先跳向标记目标，最多 14 次",745,426,24,_sub);
-        Option(0,"角色",ember?"焰":"澪");
+        var stats=Game.Current.Heroes[(int)Game.Character];
+        Option(0,$"角色    ·    撤离 {stats.Escapes} 次    /    初始能量 +{Math.Min(3,stats.Escapes)*5}",ember?"焰":"澪");
         Option(1,Game.Skill==Technique.Blink?"Q    向前突进后震击":"Q    原地释放扩散波",Game.Skill==Technique.Blink?"瞬步":"脉冲");
         Option(2,"进入街区");
         Option(3,"返回标题");
@@ -47,7 +48,7 @@ public partial class Hud
     {
         var panel=Game.Clock.Top;
         string title=panel switch {
-            Sheet.Filter=>"自动拾取规则",Sheet.Map=>"街区地图",Sheet.Bag=>"随身物资",Sheet.Shop=>"投影商店",
+            Sheet.Filter=>"自动拾取规则",Sheet.Map=>"街区地图",Sheet.Bag=>"随身物资",Sheet.Shop=>"远程商店",
             Sheet.Evolution=>"回声铃   /   武器进化",_=>"等级提升   /   三选一"
         };
         Box(394,132,1132,810,new Color("091126fa"));
@@ -67,7 +68,8 @@ public partial class Hud
             foreach(var prop in r.City.Props)
                 if(Math.Abs(prop.Foot.X)<=Run.Limit.X && Math.Abs(prop.Foot.Y)<=Run.Limit.Y)
                     DrawCircle(Project(prop.Foot),3,new Color("546487"));
-            Box(931,519,58,16,_sub);
+            Box(931,519,58,16,r.Projection?_amber:_sub);
+            Text(!r.Projection?"K01 待修":r.Supplied || r.Stranded?"K01 已停供":"K01 补给",903,508,20,_amber,true);
             // 限制地图绘制范围，背景装饰包括街区外的重复地块。
             foreach(var gate in r.Gates)
             {

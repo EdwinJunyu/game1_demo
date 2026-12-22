@@ -13,7 +13,7 @@ namespace Overlap;
 
 public partial class Game : Node
 {
-    public enum Page { Title, Play, Pause, Confirm, Result, DrillEnd, Equip, Overlay, Base, Details }
+    public enum Page { Title, Play, Pause, Confirm, Result, DrillEnd, Equip, Overlay, Base, Details, Slots, Board, Trade }
     public Page Screen { get; private set; }
     public Run Match = null!;
     public Street Map = null!;
@@ -74,6 +74,10 @@ public partial class Game : Node
         }
         Input.JoyConnectionChanged+=Connection;
         _connected=true;
+        GetTree().AutoAcceptQuit=false;
+        Ledger();
+        SlotIndex=Book.LastSlot;
+        SeedIndex=Current.NextSeed;
         Switch(Page.Title);
     }
 
@@ -99,26 +103,36 @@ public partial class Game : Node
         Screen = page;
         Selection = 0;
         Input.MouseMode = page == Page.Play ? Input.MouseModeEnum.Hidden : Input.MouseModeEnum.Visible;
-        Map.Visible = page is not (Page.Title or Page.Equip or Page.Base);
+        Map.Visible = page is not (Page.Title or Page.Equip or Page.Base or Page.Slots or Page.Board or Page.Trade);
     }
 
     public void Begin()
     {
-        if(!Ledger(false) || Home.Broken)
+        if(!Ledger()) return;
+        if(Current.Active!=null) { EnterSlot(SlotIndex);return; }
+        if(Home.Broken) { Switch(Page.Base);return; }
+        Match=new(Run.Seeds[SeedIndex],Schedule.All[PlanIndex],Caps[CapIndex],pad:Pad,kit:new(Character,Skill),slot:Current);
+        if((!_smoke || _frame>0) && !Ledger(change:s=>{s.Select(Character);s.Suspend(Match);}))
         {
-            Switch(Page.Base);
+            Switch(Page.Slots);
             return;
         }
+        StartSession(0);
+    }
+
+    private void StartSession(int fraction)
+    {
         _menuStats.Clear();
         _openAt.Clear();
-        Match = new(Run.Seeds[SeedIndex],Schedule.All[PlanIndex],Caps[CapIndex],pad:Pad,kit:new(Character,Skill),depot:Home);
-        Clock=new();
+        Clock=new(){Fraction=fraction};
+        _elapsed=Match.WallSeconds;
         _confirm = _moving = false;
         Zoom = 1;
         _light = true;
-        _shop = 2;
+        _shop = Match.Projection?2:0;
+        Map.Arrange(Match.City);
         Map.SetLighting(true);
-        Map.SetStore(2);
+        Map.SetStore(_shop);
         Switch(Page.Play);
         Toast = Report = "";
         _clock.Restart();
@@ -137,6 +151,17 @@ public partial class Game : Node
 
     public override void _Notification(int what)
     {
+        if(what==NotificationWMCloseRequest && _connected && !_smoke)
+        {
+            if(PendingCargo!=null && !Ledger()) return;
+            if(Screen is Page.Play or Page.Overlay or Page.Confirm or Page.Pause && !Match.Drilling && !SaveRun())
+            {
+                PauseGame();
+                return;
+            }
+            GetTree().Quit();
+            return;
+        }
         if (_bench==null && !_smoke && what == NotificationApplicationFocusOut && Screen is Page.Play or Page.Confirm or Page.Overlay)
         {
             _confirm = false;
@@ -170,9 +195,9 @@ public partial class Game : Node
         int hp = r.Hp, kills = r.Kills;
         bool locked = r.Locked != null, stranded = r.Stranded;
         int rejected=r.Motion.Rejected;
-        r.Step(input,_clock.Elapsed.TotalSeconds);
+        r.Step(input,_elapsed+_clock.Elapsed.TotalSeconds);
         if(r.FeedbackTick==r.Tick) Message(r.Feedback);
-        if(r.Kit!=null && (r.QReady-r.Tick is 180 or 240 && input.Q || r.EReady-r.Tick==360)) Sound(8);
+        if(r.Kit!=null && (r.QReady-r.Tick is 150 or 180 or 210 or 240 && input.Q || r.EReady-r.Tick==360)) Sound(8);
         if(r.RReady-r.Tick==480) Sound(9);
         if(r.Motion.Rejected!=rejected)
             Message(r.Motion.Cooldown>0?"闪避冷却中":"体力不足  ·  暂停冲刺");
@@ -184,10 +209,16 @@ public partial class Game : Node
         else if (r.Kit==null?r.Tick%8==1:r.Effects.Exists(b=>b.Tick==r.Tick && !b.Hit)) Sound(0);
         if (r.Locked != null && !locked) { Sound(1); Message("通道已锁定  ·  留在光圈内"); }
         if (r.Stranded && !stranded) Sound(3);
+        if(r.Kit!=null && r.Tick==r.Plan.Warning*Run.Hz)
+        {
+            Sound(5);
+            Message("广播  /  影怪正追踪锚点信号");
+        }
         if(r.Drilling) { RecordTrial(input); return; }
         if (r.Result == null)
         {
             if(r.Offer()) { Open(r.Evolving?Core.Panel.Evolution:Core.Panel.Upgrade); Sound(1); }
+            if(!_smoke && r.Tick%(30*Run.Hz)==0 && !SaveRun()) PauseGame();
             return;
         }
         _clock.Stop();
@@ -211,7 +242,7 @@ public partial class Game : Node
             // 每局一份独立文件。只写本地，重复写入不会覆盖已存在的结算。
             string path = Path.Combine(directory,r.Id + ".json");
             var bytes = JsonSerializer.SerializeToUtf8Bytes(new {
-                Version="M3-v0.10", r.Manifest, r.Acquired, r.Distance, r.Regional, r.GatherStarts, r.GatherTicks, r.GatherSeconds, Panels=_menuStats, Economy=Pack.Version, r.Kit, r.ESlot, r.Build, r.Level, r.Gold, r.Refreshes,
+                Version="M4-v0.10", SlotIndex, Goal=Current.Pin, r.Projection, r.Supplied, r.Manifest, r.Acquired, r.Distance, r.Regional, r.GatherStarts, r.GatherTicks, r.GatherSeconds, Panels=_menuStats, Economy=Pack.Version, r.Kit, r.ESlot, r.Build, r.Level, r.Gold, r.Refreshes,
                 r.Strikes, r.Bag, Automated=_smoke, TickRate=Run.Hz, r.Seed, r.Plan, r.Cap,
                 r.Result, r.Events, r.Hp, r.Pending, r.KeyboardTicks, r.PadTicks, r.BlockedTicks, r.LongestBlock,
                 Actions=new {r.Motion.Attempts,r.Motion.Dodges,r.Motion.Crossed,r.Motion.Perfects,
@@ -256,7 +287,7 @@ public partial class Game : Node
     }
 
     public int Choices => Screen switch {
-        Page.Title=>8, Page.Base=>3, Page.Result=>3, Page.Details=>1, Page.Equip=>4, Page.Overlay=>PanelRows, Page.Pause=>Match.Drilling || Match.CanAbandon ? 3 : 2, Page.Play=>0, _=>2
+        Page.Title=>8, Page.Base or Page.Trade=>6, Page.Slots=>4, Page.Board=>7, Page.Result=>3, Page.Details=>1, Page.Equip=>4, Page.Overlay=>PanelRows, Page.Pause=>Match.CanAbandon && !Match.Drilling ? 4 : 3, Page.Play=>0, _=>2
     };
     public void Activate(int row,int step=1)
     {
@@ -273,13 +304,13 @@ public partial class Game : Node
                 break;
             case Page.Overlay: SelectPanel(row); break;
             case Page.Title:
-                if(row==0) Switch(Page.Equip);
+                if(row==0) EnterSlot(SlotIndex,true);
                 if(row==1) PlanIndex=(PlanIndex+3+step)%3;
                 if(row==2) SeedIndex=(SeedIndex+5+step)%5;
                 if(row==3) CapIndex=(CapIndex+3+step)%3;
                 if(row==4) Muted=!Muted;
                 if(row==5) StartDrill();
-                if(row==6) ReturnHome();
+                if(row==6 && Ledger()) { Switch(Page.Slots);Selection=SlotIndex; }
                 if(row==7) GetTree().Quit();
                 break;
             case Page.Pause:
@@ -287,6 +318,7 @@ public partial class Game : Node
                 if (row==1) Muted=!Muted;
                 if (row==2 && Match.Drilling) Switch(Page.Title);
                 else if (row==2 && Match.CanAbandon) Switch(Page.Confirm);
+                else if(row>=2) SaveAndLeave();
                 break;
             case Page.Confirm:
                 // 确认提交到下一个模拟步，优先处理同帧致命攻击。
@@ -302,10 +334,11 @@ public partial class Game : Node
                 else ReturnHome();
                 break;
             case Page.Details: Switch(Page.Result); break;
-            case Page.Base:
-                if(row==0 && Ledger(false) && !Home.Broken) Switch(Page.Equip);
-                if(row==1) Ledger(true);
-                if(row==2) Switch(Page.Title);
+            case Page.Base: BaseAction(row);break;
+            case Page.Board: ProjectAction(row);break;
+            case Page.Trade: SellAction(row);break;
+            case Page.Slots:
+                if(row==3) Switch(Page.Title); else EnterSlot(row);
                 break;
         }
     }
@@ -313,7 +346,8 @@ public partial class Game : Node
     public override void _Input(InputEvent ev)
     {
         Key k=_controls.Read(ev,Screen==Page.Play);
-        if (ev is InputEventMouseMotion m && Choices>0)
+        // 后台自动回归由脚本驱动，忽略系统生成的鼠标悬停，以免改动键盘选项。
+        if (!_smoke && ev is InputEventMouseMotion m && Choices>0)
         {
             int i = _hud.Row(m.Position);
             if(i>=0) Selection=i;
@@ -342,7 +376,9 @@ public partial class Game : Node
             if(Screen is Page.Pause or Page.Confirm) Resume();
             else if(Screen==Page.Play) PauseGame();
             else if(Screen==Page.Details) Switch(Page.Result);
-            else if(Screen is Page.Base or Page.Result or Page.DrillEnd) Switch(Page.Title);
+            else if(Screen is Page.Board or Page.Trade) ReturnHome();
+            else if(Screen is Page.Result && PendingCargo!=null) ReturnHome();
+            else if(Screen is Page.Base or Page.Slots or Page.Result or Page.DrillEnd) Switch(Page.Title);
             return;
         }
         if (Choices>0)
@@ -359,7 +395,7 @@ public partial class Game : Node
             Match.Mark(k==Key.F6);
             Message(k==Key.F6?"已记录首次无聊":"已记录首次想撤");
         }
-        if(k==Key.F2)
+        if(_smoke && k==Key.F2)
         {
             if(!Match.SetStore((_shop+1)%3)) { Message("门口有人，暂时无法关门"); return; }
             Map.SetStore(_shop=(_shop+1)%3);

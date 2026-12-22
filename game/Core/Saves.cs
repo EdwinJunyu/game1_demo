@@ -37,7 +37,7 @@ public sealed partial class Slot
     public Run Resume()
     {
         var c=Active??throw new InvalidOperationException("没有中断的冒险");
-        var r=new Run(c.Seed,c.Plan,c.Cap,kit:c.Kit,depot:Home);
+        var r=new Run(c.Seed,c.Plan,c.Cap,kit:c.Kit,depot:Home,slot:this);
         r.Restore(c.Simulation);
         if(r.Id!=c.Id || c.Kit.Hero!=Selected || c.Fraction is <0 or >9)
             throw new InvalidDataException("中断冒险与存档不匹配");
@@ -50,6 +50,7 @@ public sealed partial class Slot
         if(Home.Settled.ContainsKey(r.Id)) return false;
         if(r.Kit?.Hero!=Selected || Active?.Id!=r.Id) throw new InvalidOperationException("结算编号不匹配");
         Home.Apply(cargo);
+        foreach(var row in cargo.Rows) if(row.Earned>0) Catalog.Add(row.Id);
         var hero=Heroes[(int)Selected];
         hero.Expeditions++;
         hero.Kills+=r.Kills;
@@ -92,7 +93,9 @@ public sealed class Campaign
             throw new InvalidDataException("存档格式不兼容");
         foreach(var slot in book.Slots)
         {
-            if(slot?.Heroes is not {Length:2} || !Enum.IsDefined(slot.Selected) || slot.Home?.Stock is not {Length:5}
+            if(slot?.RecipeVersion!=Slot.Recipes || slot.Delivered?.Length!=Slot.Board.Length
+                || slot.Delivered.Where((n,i)=>n<0 || n>Slot.Board[i].Cost).Any() || slot.Pin< -1 || slot.Pin>=Slot.Board.Length
+                || slot.Heroes is not {Length:2} || !Enum.IsDefined(slot.Selected) || slot.Home?.Stock is not {Length:5}
                 || slot.Home.Condition is not {Length:5} || slot.Home.Settled==null || slot.Home.Coins<0
                 || slot.Home.Stock.Any(n=>n<0) || slot.Home.Condition.Any(n=>n<0 || n>100))
                 throw new InvalidDataException("槽数据损坏");

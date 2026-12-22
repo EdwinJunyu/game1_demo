@@ -111,7 +111,7 @@ public sealed partial class Run
             else
             {
                 bool blink=Kit!.Q==Technique.Blink,boost=Motion.TakeBoost();
-                QReady=Tick+(blink?180:240);
+                QReady=Tick+(blink?180:240)-(_circuit?30:0);
                 if(blink)
                 {
                     V start=Player,dir=input.Move==V.Zero?Aim:V.Normalize(input.Move);

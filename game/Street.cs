@@ -12,6 +12,8 @@ public partial class Street : Node2D
     private readonly Dictionary<string, Texture2D> _textures = [];
     private readonly List<Sprite2D> _props = [], _actors = [];
     private readonly List<PointLight2D> _lights = [];
+    private readonly Dictionary<Sprite2D,LightOccluder2D> _shadows=[];
+    private readonly Dictionary<Sprite2D,PointLight2D> _machines=[];
     private Sprite2D _front = null!, _awning = null!, _hero = null!;
     private PointLight2D _sign = null!, _torch = null!;
     public static readonly Vector2 StoreFoot = Game.G(StreetPlan.Store);
@@ -60,9 +62,11 @@ public partial class Street : Node2D
             {
                 var poly = new OccluderPolygon2D {
                     Polygon = [new(-half,-4),new(half,-4),new(half,0),new(-half,0)] };
-                AddChild(new LightOccluder2D { Position=p.Position + new Vector2(dir*51,0), Occluder=poly });
+                var shadow=new LightOccluder2D { Position=p.Position + new Vector2(dir*51,0), Occluder=poly };
+                AddChild(shadow);
+                if(dir==0) _shadows[p]=shadow;
             }
-            if (p.Texture == Art("vend")) Light(p.Position + new Vector2(0,-15), "ff3887", glow);
+            if (p.Texture == Art("vend")) _machines[p]=Light(p.Position + new Vector2(0,-15), "ff3887", glow);
         }
         SetStore(2);
         Follow(default, Vector2.Right, 0, false);
@@ -95,6 +99,15 @@ public partial class Street : Node2D
         _lit = on;
         foreach(var l in _lights) l.Visible = on;
         foreach(var p in _props) p.Modulate = Colors.White;
+    }
+    public void Arrange(StreetPlan plan)
+    {
+        for(int i=0;i<plan.Props.Count;i++)
+        {
+            var p=_props[i];
+            _shadows[p].Position=p.Position=Game.G(plan.Props[i].Foot);
+            if(_machines.TryGetValue(p,out var light)) light.Position=p.Position+new Vector2(0,-15);
+        }
     }
     public void SetStore(int state)
     {

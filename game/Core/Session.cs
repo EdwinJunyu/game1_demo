@@ -209,6 +209,7 @@ public sealed partial class Run
             }
             return;
         }
+        if(input.Activate && move==V.Zero && !Busy && Supply()) return;
         Gather(input,move);
     }
 }

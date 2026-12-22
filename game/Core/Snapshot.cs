@@ -135,7 +135,7 @@ public sealed partial class Run
             Id, Tick, Hp, Points, Kills, Damage, Pending, Immunity, KeyboardTicks, PadTicks, BlockedTicks, LongestBlock, _blocked, _stun, _next, _wave, _hunters, _serial, _lastKill, _shots, _lastMark, _repeat, QReady, EReady, RReady, NextShot, FieldEnd, Power, Haste, Resonance, Combo, FeedbackTick, Search, Medical, Level, Gold, XP, Refreshes, _rotation, Received, GatherStarts, GatherTicks, Pad, _walking, DirectSafe, Player, Aim, Field, _repeatAim, _wall, _gatherStart, GatherSeconds, Distance, LastHit, LastAction, Feedback, ESlot, BellForm);
         var exits=Gates.Select(g=>new ExitState(g.Known,g.Closed,g.Locked,g.Charge,g.Held,g.Outside,g.Retain)).ToArray();
         var data=new Snapshot(state,Motion.Capture(),Motion.Threats(Enemies),_spawnCalls,_dropCalls,
-            City==StreetPlan.Shut,exits,Enemies,Sites,_working==null?-1:Sites.IndexOf(_working),Filter,
+            City.Closed,exits,Enemies,Sites,_working==null?-1:Sites.IndexOf(_working),Filter,
             Chests,Regional,Bag.Normal,Bag.Safe,Bag.Starting,Bag.Original,Acquired,Events,Strikes,Effects,Waves,Build,Offers);
         return JsonSerializer.SerializeToUtf8Bytes(data,Wire);
     }
@@ -210,7 +210,8 @@ public sealed partial class Run
         for(int i=0;i<d.DropCalls;i++) _drops.Next(2);
         _spawnCalls=d.SpawnCalls;
         _dropCalls=d.DropCalls;
-        City=d.Closed?StreetPlan.Shut:StreetPlan.Open;
+        City=StreetPlan.For(Seed,d.Closed);
+        Supplied=d.Events.Any(e=>e.Event=="K01 投影补给");
         for(int i=0;i<Gates.Length;i++)
         {
             var g=Gates[i]; var e=d.Exits[i];

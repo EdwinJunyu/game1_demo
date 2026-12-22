@@ -72,9 +72,16 @@ public sealed partial class Run
         return run;
     }
 
-    public Run(int seed, Schedule plan, int cap = 500, bool combat = true, bool pad = false, Loadout? kit=null, Depot? depot=null)
+    public Run(int seed, Schedule plan, int cap = 500, bool combat = true, bool pad = false, Loadout? kit=null, Depot? depot=null, Slot? slot=null)
     {
         Kit=kit;
+        Seed=seed;
+        City=StreetPlan.For(seed,false);
+        if(slot!=null)
+        {
+            depot=slot.Home;
+            Prepare(slot);
+        }
         if(kit!=null)
         {
             if(depot?.Broken==true) throw new InvalidOperationException("请先修理装备");
@@ -82,7 +89,6 @@ public sealed partial class Run
             if(depot!=null) Durability=(int[])depot.Condition.Clone();
         }
         Pad = pad;
-        Seed = seed;
         Cap = cap;
         Plan = plan;
         _combat = combat;
@@ -118,7 +124,7 @@ public sealed partial class Run
     {
         if(state==0 && (StreetPlan.Door.Inside(Player,Crowd.PlayerRadius) ||
                         Enemies.Any(e=>StreetPlan.Door.Inside(e.Foot,Crowd.Radius)))) return false;
-        City=state==0 ? StreetPlan.Shut : StreetPlan.Open;
+        City=StreetPlan.For(Seed,state==0);
         foreach(var e in Enemies) e.Recheck=0;
         return true;
     }

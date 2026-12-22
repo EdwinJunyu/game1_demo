@@ -31,6 +31,13 @@ public sealed class StreetPlan
     public static readonly V Store = new(0,-53);
     public static readonly Wall Door = new(new(-12,-102),new(12,-53));
     public static readonly StreetPlan Open = new(false), Shut = new(true);
+    private static readonly StreetPlan Alternate=new(false,true),AlternateShut=new(true,true);
+    public bool Closed {get;}
+    public static StreetPlan For(int seed,bool closed)
+    {
+        if(Array.IndexOf(Run.Seeds,seed)%2==1) return closed?AlternateShut:Alternate;
+        return closed?Shut:Open;
+    }
     public readonly List<Prop> Props = [];
     private readonly List<Wall> _walls = [];
     private const int Bin=32, Columns=71;
@@ -38,8 +45,9 @@ public sealed class StreetPlan
     public const int Cell=8, Width=281, Height=181;
     public readonly bool[] Clear = new bool[Width*Height];
 
-    private StreetPlan(bool closed)
+    private StreetPlan(bool closed,bool alternate=false)
     {
+        Closed=closed;
         // 从同一份脚底数据生成美术和地面轮廓。店面留出 24 px 的通道。
         void Add(string art,V at,float half,float depth)
         {
@@ -49,8 +57,9 @@ public sealed class StreetPlan
         for(int x=-2;x<=2;x++) for(int y=-2;y<=2;y++)
         {
             V corner=new(x*512,y*384);
-            Add("tree",corner+new V(-182,83),5,8);
-            Add("vend",corner+new V(133,-55),15,13);
+            // 站钟与店门固定。第二种街巷布局移动树木与售货机，绘制和碰撞共用坐标。
+            Add("tree",corner+(alternate?new V(168,-86):new V(-182,83)),5,8);
+            Add("vend",corner+(alternate?new V(-150,69):new V(133,-55)),15,13);
             Add("clock",corner+new V(-125,-38),6,6);
         }
         _walls.Add(new(new(-85,-102),new(-12,-53)));

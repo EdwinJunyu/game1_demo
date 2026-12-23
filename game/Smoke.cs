@@ -10,13 +10,43 @@ namespace Overlap;
 public partial class Game
 {
     private bool _smoke;
-    private int _frame=-58;
+    private int _frame=-102;
     // 用真实事件检查入口、慢速面板与升级。仅在这段预检注入经验和能量。
     private bool MenuSmoke(Action<string> shot,Action<Key> press)
     {
         void Button(JoyButton button)=>_Input(new InputEventJoypadButton {ButtonIndex=button,Pressed=true});
         switch(_frame)
         {
+            case -99: press(Key.F8);break;
+            case -96:
+                shot("lab");
+                if(Screen!=Page.Lab) return false;
+                Activate(0);Activate(11);
+                if(!LabActive || Match.Plan.Last!=120 || Match.Conductor?.Windup<=0) return false;
+                break;
+            case -92:
+                shot("captain");
+                press(Key.F8);Activate(10);
+                break;
+            case -89:
+                shot("wave-types");
+                press(Key.F8);Activate(12);
+                if(!Match.Enemies.Any(e=>e.Role==Role.World)) return false;
+                press(Key.F8);Activate(6);
+                if(!Match.Overlap || Match.Enemies.Any(e=>e.Role==Role.World)) return false;
+                press(Key.F8);Activate(20);press(Key.F8);Activate(8);
+                if(Match.Locked==null || !Match.Locked.Closed) return false;
+                break;
+            case -86:
+                shot("overtime");
+                press(Key.F8);Activate(21);
+                if(Match.Result?.Result!=Ending.Escaped || Current.Active!=null || Home.Settled.Count!=0) return false;
+                Activate(0);press(Key.F8);Activate(22);
+                if(Match.Result?.Result!=Ending.Killed) return false;
+                Activate(2);
+                if(LabActive || Screen!=Page.Title || File.Exists(BookPath)) return false;
+                GD.Print("M5 lab=True overtime=True isolated=True");
+                break;
             case -54:
                 // 单独的风险预览场景，不写入基地或结算。额定负重旁有 5 秒稀有点。
                 Begin();
@@ -94,7 +124,7 @@ public partial class Game
     }
     private bool _win, _restart, _death, _cancelled;
     // 每次回归独立存档，避免截图被覆盖或把前一次的演练当成重复结果。
-    private readonly string _batch="M4-smoke-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
+    private readonly string _batch="M5-smoke-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
     private string CaptureDir => Path.Combine(OS.GetExecutablePath().GetBaseDir(),"captures",_batch);
     // 走与玩家相同的事件入口。没有模拟驱动、USB 延迟或真实握持。
     private void TestDevice(Action<string> shot)

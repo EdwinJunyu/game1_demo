@@ -50,7 +50,7 @@ public partial class Hud
         Text(Game.PendingCargo!=null?Game.DepotMessage:Game.Report,535,599,22,_teal);
         if(!win && Game.RevealTip)
             Text(cargo.Weight>70?"下次可在赶路前丢弃材料，减轻超重惩罚。":"下次可先将贵重物品转入安全格，再尝试启动通道。",535,640,22,_amber);
-        Option(0,"同种子再战");Option(1,"查看明细");Option(2,"返回基地");
+        Option(0,"同种子再战");Option(1,"查看明细");Option(2,Game.LabActive?"结束测试回标题":"返回基地");
     }
 
     private void InventoryHud(Run r)

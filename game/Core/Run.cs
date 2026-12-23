@@ -168,7 +168,7 @@ public sealed partial class Run
         if (Result != null) return;
         long stepStart=_trial==null ? 0 : Trial.Now;
         Tick++;
-        if(_worldTrial) WorldClock();
+        if(_worldTrial || Testing && Tick==Plan.Collapse*Hz) WorldClock();
         _wall = wallSeconds;
         var move = input.Move;
         if(Kit!=null)
@@ -321,7 +321,7 @@ public sealed partial class Run
                 if(City.Trace(e.Foot,Motion.From)==1 && Immunity==0) Motion.Evade(e,Tick,Note);
                 return true;
             }
-            if (Immunity > 0 || Vector2.DistanceSquared(Player, e.Target) > 22 * 22 ||
+            if (Invincible || Immunity > 0 || Vector2.DistanceSquared(Player, e.Target) > 22 * 22 ||
                 City.Trace(e.Foot,Player)<1) return true;
             LastHit=e.Hunter?"追猎者重击":"影怪落击";
             Received+=Math.Min(Hp,e.Hunter?25:10);

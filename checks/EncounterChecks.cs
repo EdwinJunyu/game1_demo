@@ -32,6 +32,17 @@ static class EncounterChecks
             check(!run.Enemies.Any() && run.Events.Count(e=>e.Event=="世界信号出现")==1,"离场不重生");
         }
         var slot=new Slot();
+        var test=Run.Practice(1729,30,new(Hero.Ember,Technique.Blink),new());
+        bool denied=false;
+        try {slot.Suspend(test);} catch(InvalidOperationException){denied=true;}
+        check(denied && slot.Active==null,"测试局拒绝写入正式槽");
+        foreach(int action in new[]{16,9,10,12,2,3,5,4,6,17,18,20,7,8,21})
+        {
+            test.Trigger(action);
+            test.Step(default,0);
+        }
+        check(test.Plan.Last==30 && test.Overlap && test.Gates.All(g=>g.Closed)
+              && test.Result?.Result==Ending.Escaped,"30 秒测试时间表跳时并超时撤离");
         Run Start()=>new(1729,Schedule.All[0],1,kit:new(Hero.Ember,Technique.Blink),slot:slot);
         var fight=Start();
         var captain=fight.Conductor!;

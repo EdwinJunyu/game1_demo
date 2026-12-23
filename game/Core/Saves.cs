@@ -31,7 +31,7 @@ public sealed partial class Slot
 
     public void Suspend(Run run,int fraction=0)
     {
-        if(run.Kit?.Hero!=Selected || Home.Settled.ContainsKey(run.Id) ||
+        if(run.Testing || run.Kit?.Hero!=Selected || Home.Settled.ContainsKey(run.Id) ||
             Active!=null && Active.Id!=run.Id) throw new InvalidOperationException("此槽已有其他冒险");
         Active=new(run.Id,run.Seed,run.Plan,run.Cap,run.Kit,run.Capture(),fraction);
     }
@@ -49,7 +49,7 @@ public sealed partial class Slot
     {
         var cargo=r.Manifest??throw new InvalidOperationException("尚未结算");
         if(Home.Settled.ContainsKey(r.Id)) return false;
-        if(r.Kit?.Hero!=Selected || Active?.Id!=r.Id) throw new InvalidOperationException("结算编号不匹配");
+        if(r.Testing || r.Kit?.Hero!=Selected || Active?.Id!=r.Id) throw new InvalidOperationException("结算编号不匹配");
         Home.Apply(cargo);
         NextSeed=(Array.IndexOf(Run.Seeds,r.Seed)+1)%Run.Seeds.Length;
         foreach(var row in cargo.Rows) if(row.Earned>0) Catalog.Add(row.Id);

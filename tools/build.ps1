@@ -63,6 +63,7 @@ try {
     }
     if ($Smoke) {
         Invoke-EngineJob '.\out\Tokyo.exe' '--audio-driver Dummy -- --smoke' 'smoke'
+        if (!(Select-String .tools/smoke.out -Pattern 'M5 lab=True overtime=True isolated=True')) { throw '测试模式隔离失败' }
         if (!(Select-String .tools/smoke.out -Pattern 'M4 menus=True rates=True casting=True evolution=True')) { throw '双角色菜单回归失败' }
         if (!(Select-String .tools/smoke.out -Pattern 'M4 ledger=True wear=True repair=True')) { throw '结算与基地维修未通过' }
         if (!(Select-String .tools/smoke.out -Pattern 'M4 slots=True resume=True projects=True supply=True')) { throw '存档与补给回归失败' }

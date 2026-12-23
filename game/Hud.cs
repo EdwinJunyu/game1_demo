@@ -32,6 +32,8 @@ public partial class Hud : Control
     private Rect2 Bounds(int i) => Game.Screen switch {
         Page.Equip=>new(525,502+i*88,870,74),
         Page.Overlay=>SheetRow(i),
+        Page.Lab=>new(185+(i%4)*393,227+i/4*98,369,76),
+        Page.Title when i==8=>new(1340,889,445,62),
         Page.Title=>new(126,468+i*65,520,58),
         Page.Slots or Page.Base or Page.Trade or Page.Board=>HomeRow(i),
         Page.Result=>new(535,665+i*80,850,66),
@@ -60,6 +62,7 @@ public partial class Hud : Control
 
     public override void _Draw()
     {
+        if(Game.Screen==Page.Lab) { LabView();return; }
         string sound=Game.Muted?"关闭":"开启";
         if(Game.Screen is Page.Title or Page.Equip or Page.Base or Page.Trade or Page.Board or Page.Slots)
         {
@@ -85,8 +88,9 @@ public partial class Hud : Control
             Option(5,"穿群演练","10 次预警");
             Option(6,"存档与基地","修店 / 研发");
             Option(7,"退出游戏");
+            Option(8,"测试设置","F8");
             Text(Game.Pad?"方向键  选择 / 切换     A  确认     B  返回":"↑ ↓  选择     ← →  切换     Enter  确认     F11  全屏",128,1010,22,_sub);
-            Text("M4   /   0.10",1715,1020,22,_white,true);
+            Text("M5   /   0.10",1715,1020,22,_white,true);
             return;
         }
         var r=Game.Match;
@@ -123,9 +127,9 @@ public partial class Hud : Control
             Option(0,"继续行动"); Option(1,"音效",sound);
             if(r.Drilling) Option(2,"结束演练");
             else if(r.CanAbandon) Option(2,"放弃并结算",danger:true);
-            if(!r.Drilling) Option(r.CanAbandon?3:2,"保存并返回存档");
+            if(!r.Drilling) Option(r.CanAbandon?3:2,Game.LabActive?"测试设置   /   F8":"保存并返回存档");
             if(r.Drilling) Text("金圈出现时闪避   ·   穿过敌群",677,795,23,_sub);
-            else Text(Game.DepotMessage!=""?Game.DepotMessage:"中断后，仅限当前角色续玩。",677,875,22,_sub);
+            else Text(Game.DepotMessage!=""?Game.DepotMessage:Game.LabActive?"测试局不写入存档":"中断后，仅限当前角色续玩。",677,875,22,_sub);
         }
     }
 
@@ -154,7 +158,8 @@ public partial class Hud : Control
         Text(skill,180,225,22,_white);
         Text($"能量 {action.Energy}",302,225,22,_teal);
         if(r.Kit!=null) { SkillBar(r); InventoryHud(r); }
-        if(r.Kit!=null && Game.Current.Pin is int pin && pin>=0)
+        if(Game.LabActive) { Box(40,872,410,55,_plate);Text("测试局    /    F8 事件控制台",65,910,24,_amber,true); }
+        if(!Game.LabActive && r.Kit!=null && Game.Current.Pin is int pin && pin>=0)
         {
             var p=Slot.Board[pin];
             int left=Math.Max(0,Game.Current.Missing(pin)-r.Bag.Normal[p.Item]-r.Bag.Safe[p.Item]);

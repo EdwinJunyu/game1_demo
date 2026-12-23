@@ -13,7 +13,7 @@ namespace Overlap;
 
 public partial class Game : Node
 {
-    public enum Page { Title, Play, Pause, Confirm, Result, DrillEnd, Equip, Overlay, Base, Details, Slots, Board, Trade }
+    public enum Page { Title, Play, Pause, Confirm, Result, DrillEnd, Equip, Overlay, Base, Details, Slots, Board, Trade, Lab }
     public Page Screen { get; private set; }
     public Run Match = null!;
     public Street Map = null!;
@@ -103,7 +103,7 @@ public partial class Game : Node
         Screen = page;
         Selection = 0;
         Input.MouseMode = page == Page.Play ? Input.MouseModeEnum.Hidden : Input.MouseModeEnum.Visible;
-        Map.Visible = page is not (Page.Title or Page.Equip or Page.Base or Page.Slots or Page.Board or Page.Trade);
+        Map.Visible = page is not (Page.Title or Page.Equip or Page.Base or Page.Slots or Page.Board or Page.Trade or Page.Lab);
     }
 
     public void Begin()
@@ -153,6 +153,7 @@ public partial class Game : Node
     {
         if(what==NotificationWMCloseRequest && _connected && !_smoke)
         {
+            if(LabActive) { GetTree().Quit();return; }
             if(PendingCargo!=null && !Ledger()) return;
             if(Screen is Page.Play or Page.Overlay or Page.Confirm or Page.Pause && !Match.Drilling && !SaveRun())
             {
@@ -218,13 +219,14 @@ public partial class Game : Node
         if (r.Result == null)
         {
             if(r.Offer()) { Open(r.Evolving?Core.Panel.Evolution:Core.Panel.Upgrade); Sound(1); }
-            if(!_smoke && r.Tick%(30*Run.Hz)==0 && !SaveRun()) PauseGame();
+            if(!LabActive && !_smoke && r.Tick%(30*Run.Hz)==0 && !SaveRun()) PauseGame();
             return;
         }
         _clock.Stop();
         foreach(var panel in _openAt.Keys.ToArray()) CloseTimer(panel);
         _after.Restart();
         Switch(Page.Result);
+        if(LabActive) { Report="测试局  /  未计入存档";PaintWorld();return; }
         PendingCargo=r.Manifest;
         Ledger(false);
         Sound(r.Result.Result == Ending.Escaped ? 1 : 3);
@@ -242,7 +244,7 @@ public partial class Game : Node
             // 每局一份独立文件。只写本地，重复写入不会覆盖已存在的结算。
             string path = Path.Combine(directory,r.Id + ".json");
             var bytes = JsonSerializer.SerializeToUtf8Bytes(new {
-                Version="M4-v0.10", SlotIndex, Goal=Current.Pin, r.Projection, r.Supplied, r.Manifest, r.Acquired, r.Distance, r.Regional, r.GatherStarts, r.GatherTicks, r.GatherSeconds, Panels=_menuStats, Economy=Pack.Version, r.Kit, r.ESlot, r.Build, r.Level, r.Gold, r.Refreshes,
+                Version="M5-v0.10", SlotIndex, Goal=Current.Pin, r.Projection, r.Supplied, r.Manifest, r.Acquired, r.Distance, r.Regional, r.GatherStarts, r.GatherTicks, r.GatherSeconds, Panels=_menuStats, Economy=Pack.Version, r.Kit, r.ESlot, r.Build, r.Level, r.Gold, r.Refreshes,
                 r.Strikes, r.Bag, Automated=_smoke, TickRate=Run.Hz, r.Seed, r.Plan, r.Cap,
                 r.Result, r.Events, r.Hp, r.Pending, r.KeyboardTicks, r.PadTicks, r.BlockedTicks, r.LongestBlock,
                 Actions=new {r.Motion.Attempts,r.Motion.Dodges,r.Motion.Crossed,r.Motion.Perfects,
@@ -287,7 +289,7 @@ public partial class Game : Node
     }
 
     public int Choices => Screen switch {
-        Page.Title=>8, Page.Base or Page.Trade=>6, Page.Slots=>4, Page.Board=>7, Page.Result=>3, Page.Details=>1, Page.Equip=>4, Page.Overlay=>PanelRows, Page.Pause=>Match.CanAbandon && !Match.Drilling ? 4 : 3, Page.Play=>0, _=>2
+        Page.Lab=>28, Page.Title=>9, Page.Base or Page.Trade=>6, Page.Slots=>4, Page.Board=>7, Page.Result=>3, Page.Details=>1, Page.Equip=>4, Page.Overlay=>PanelRows, Page.Pause=>Match.CanAbandon && !Match.Drilling ? 4 : 3, Page.Play=>0, _=>2
     };
     public void Activate(int row,int step=1)
     {
@@ -296,6 +298,7 @@ public partial class Game : Node
         Sound(4);
         switch (Screen)
         {
+            case Page.Lab: LabAction(row,step);break;
             case Page.Equip:
                 if(row==0) Character=Character==Hero.Ember?Hero.Prism:Hero.Ember;
                 if(row==1) Skill=Skill==Technique.Blink?Technique.Pulse:Technique.Blink;
@@ -312,12 +315,14 @@ public partial class Game : Node
                 if(row==5) StartDrill();
                 if(row==6 && Ledger()) { Switch(Page.Slots);Selection=SlotIndex; }
                 if(row==7) GetTree().Quit();
+                if(row==8) Switch(Page.Lab);
                 break;
             case Page.Pause:
                 if (row==0) Resume();
                 if (row==1) Muted=!Muted;
                 if (row==2 && Match.Drilling) Switch(Page.Title);
                 else if (row==2 && Match.CanAbandon) Switch(Page.Confirm);
+                else if(row>=2 && LabActive) { Clock.Back();Switch(Page.Lab); }
                 else if(row>=2) SaveAndLeave();
                 break;
             case Page.Confirm:
@@ -329,7 +334,9 @@ public partial class Game : Node
                 if(row==0) StartDrill(); else Switch(Page.Title);
                 break;
             case Page.Result:
-                if(row==0) Begin();
+                if(LabActive && row==0) NewTest();
+                else if(LabActive && row==2) LeaveLab();
+                else if(row==0) Begin();
                 else if(row==1) Switch(Page.Details);
                 else ReturnHome();
                 break;
@@ -370,11 +377,23 @@ public partial class Game : Node
             if(Screen!=Page.Pause && Screen!=Page.Confirm) return;
             k=Key.Escape;
         }
+        if(Screen==Page.Lab)
+        {
+            if(k is Key.F8 or Key.Escape) { if(LabActive) Switch(Page.Play);else LeaveLab();return; }
+            if(k is Key.Left or Key.Right or Key.Up or Key.Down)
+            {
+                Selection=(Selection+28+(k==Key.Left?-1:k==Key.Right?1:k==Key.Up?-4:4))%28;
+                return;
+            }
+        }
+        if(k==Key.F8 && (Screen==Page.Title || LabActive && Screen==Page.Play))
+        { Switch(Page.Lab);return; }
         if(MenuKey(k)) return;
         if(k==Key.Escape)
         {
             if(Screen is Page.Pause or Page.Confirm) Resume();
             else if(Screen==Page.Play) PauseGame();
+            else if(Screen==Page.Result && LabActive) LeaveLab();
             else if(Screen==Page.Details) Switch(Page.Result);
             else if(Screen is Page.Board or Page.Trade) ReturnHome();
             else if(Screen is Page.Result && PendingCargo!=null) ReturnHome();

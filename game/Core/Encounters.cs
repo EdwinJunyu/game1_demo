@@ -47,16 +47,25 @@ public sealed partial class Run
     {
         if(Tick==Plan.Collapse*Hz)
         {
-            Enemies.RemoveAll(e=>e.Serial==WorldSource);
-            Hazards.RemoveAll(h=>h.Source==WorldSource);
+            ClearWorld();
             Note("世界信号消散");
         }
         else if(!_worldSpawned && Tick==(Plan.Collapse-300)*Hz)
         {
-            _worldSpawned=true;
-            Enemies.Add(new(new(145,20)){Role=Role.World,Serial=WorldSource,Life=9999});
-            Note("世界信号出现");
+            SummonWorld();
         }
+    }
+    private void ClearWorld()
+    {
+        Enemies.RemoveAll(e=>e.Serial==WorldSource);
+        Hazards.RemoveAll(h=>h.Source==WorldSource);
+    }
+    private void SummonWorld()
+    {
+        _worldSpawned=true;
+        var at=City.NearbyFree(Player+new V(Player.X>900?-145:145,20),8);
+        Enemies.Add(new(at){Role=Role.World,Serial=WorldSource,Life=9999});
+        Note("世界信号出现");
     }
 
     public static bool Blocking(Foe e)=>e.Role==Role.Patrol || e.Role==Role.Conductor && e.Pattern%2==1;
@@ -68,7 +77,7 @@ public sealed partial class Run
     }
     private void Impact(int damage,string cause)
     {
-        if(Immunity>0 || Motion.Dodging || Hp<=0) return;
+        if(Invincible || Immunity>0 || Motion.Dodging || Hp<=0) return;
         LastHit=cause;
         Received+=Math.Min(Hp,damage);
         Hp=Math.Max(0,Hp-damage);

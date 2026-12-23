@@ -34,7 +34,7 @@ public partial class Sounds : Node
             AddChild(player);
         }
     }
-    private readonly AudioStreamPlayer _street=new(),_pa=new();
+    private AudioStreamPlayer _street=null!,_pa=null!;
     private readonly AudioStreamWav[] _chimes=new AudioStreamWav[5];
     private string _voice="";
     private int _stage=-1,_state=-1,_next,_until;
@@ -63,6 +63,8 @@ public partial class Sounds : Node
     {
         var voices=DisplayServer.TtsGetVoicesForLanguage("zh");
         if(voices.Length>0) _voice=voices[0];
+        // 录像模式在入树前释放声音节点，待入树后再创建受其管理的播放器。
+        _street=new();_pa=new();
         AddChild(_street);AddChild(_pa);
         _street.VolumeDb=-22;_pa.VolumeDb=-6;
         var rng=new Random(504);
@@ -89,6 +91,14 @@ public partial class Sounds : Node
                 };
             });
         }
+    }
+
+    // 只在独立回归目录导出实际合成的波形，不录制用户设备。
+    internal void ExportSamples(string directory)
+    {
+        for(int i=0;i<_chimes.Length;i++)
+            _chimes[i].SaveToWav(System.IO.Path.Combine(directory,$"stage{i}.wav"));
+        ((AudioStreamWav)_street.Stream).SaveToWav(System.IO.Path.Combine(directory,"street.wav"));
     }
 
     public void Ambient(bool enabled)

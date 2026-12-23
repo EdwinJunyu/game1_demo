@@ -8,9 +8,12 @@ const child=spawn(ffmpeg,['-loglevel','error','-threads','2','-i',source,'-vf','
 const csv=createWriteStream(output)
 csv.write('part,frame,zoom,sign_x,clock_x,jacket_y,screen_dx\n')
 const frame=Buffer.alloc(size)
-let filled=0,n=0,last,previousClock
+let filled=0,n=0,last,previousClock,lastFrame,duplicate=false
 const rows=Array.from({length:8},()=>({visible:0,missing:0,reverse:0,clockFound:0,clockReverse:0,jacketFound:0}))
 function check(){
+  // 部分引擎版本在退出时再写一次末帧。仅在像素完全一致时允许这一帧。
+  if(n===1928 && !duplicate && frame.equals(lastFrame)){ duplicate=true; return }
+  if(n===1927) lastFrame=Buffer.from(frame)
   let part=Math.floor(n/241), k=n%241
   const stats=rows[part]
   const z=[.8,1,1.2,1-.2*Math.cos(k*Math.PI/120)][part%4], scale=z*3
@@ -64,4 +67,5 @@ for await(const chunk of child.stdout){
 }
 csv.end()
 console.table(rows)
+console.log({frames:n,duplicate})
 if(n!==1928||filled) throw new Error('unexpected frame count '+n)

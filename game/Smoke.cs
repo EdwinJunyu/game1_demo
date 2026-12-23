@@ -20,6 +20,10 @@ public partial class Game
             case -99: press(Key.F8);break;
             case -96:
                 shot("lab");
+                _sounds.ExportSamples(CaptureDir);
+                press(Key.Backspace);
+                if(TestSeconds!=30) return false;
+                Activate(0);
                 if(Screen!=Page.Lab) return false;
                 Activate(0);Activate(11);
                 if(!LabActive || Match.Plan.Last!=120 || Match.Conductor?.Windup<=0) return false;
@@ -52,6 +56,9 @@ public partial class Game
                 shot("forge");
                 Advance(new(default,default,true));
                 if(!Match.Serviced) return false;
+                press(Key.Tab);press(Key.Escape);Activate(2);
+                if(Screen!=Page.Overlay || Clock.Top!=Core.Panel.Bag) return false;
+                press(Key.Tab);
                 press(Key.F8);Activate(27);
                 break;
             case -54:

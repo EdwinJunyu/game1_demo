@@ -40,7 +40,8 @@ if(slot){
   assert.equal(campaign.Version,1)
   assert.equal(campaign.Slots.length,3)
   assert.equal(campaign.Achievements.length,3)
-  assert.deepEqual(slot.Delivered,[5,0,0,10])
+  const m5=slot.Delivered.length===4
+  assert.deepEqual(slot.Delivered,m5?[5,0,0,10]:[5,0,0])
   assert.equal(slot.Staffed,true)
   assert.equal(slot.Pin,1)
   assert.equal(slot.Active.Kit.Hero,1)
@@ -48,8 +49,30 @@ if(slot){
   const resumed=JSON.parse(Buffer.from(slot.Active.Simulation,'base64').toString('utf8'))
   assert.equal(resumed.Events.filter(e=>e.Event==='K01 投影补给').length,1)
   assert.equal(resumed.Movement.Energy,50)
-  totals[0]-=15
-  console.log('M4 delivery, independent careers and resumed supply checked')
+  totals[0]-=m5?15:5
+  console.log('Delivery, independent careers and resumed supply checked')
+}
+if(slot?.Delivered.length===4){
+  // 直接读取引擎导出的 PCM，避免把成功注册音频节点等同于产生有效波形。
+  const sounds=['stage0','stage1','stage2','stage3','stage4','street']
+  const waves=[]
+  for(const name of sounds){
+    const wav=readFileSync(join(root,name+'.wav'))
+    assert.equal(wav.toString('ascii',0,4),'RIFF')
+    assert.equal(wav.readUInt32LE(24),22050)
+    const pcm=wav.subarray(44)
+    assert.equal(pcm.length,2*22050*(name==='street'?12:2.6))
+    let peak=0,power=0
+    for(let i=0;i<pcm.length;i+=2){
+      const sample=pcm.readInt16LE(i)
+      peak=Math.max(peak,Math.abs(sample))
+      power+=sample*sample
+    }
+    assert.ok(peak<32767 && Math.sqrt(power*2/pcm.length)>100)
+    assert.ok(!waves.some(other=>pcm.equals(other)))
+    waves.push(pcm)
+  }
+  console.log('Five distinct chimes and street ambience checked')
 }
 assert.deepEqual(depot.Stock,totals)
 assert.equal(depot.RepairSpent,100)

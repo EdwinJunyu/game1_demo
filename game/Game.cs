@@ -334,7 +334,12 @@ public partial class Game : Node
                 if (row==1) Muted=!Muted;
                 if (row==2 && Match.Drilling) Switch(Page.Title);
                 else if (row==2 && Match.CanAbandon) Switch(Page.Confirm);
-                else if(row>=2 && LabActive) { Clock.Back();Switch(Page.Lab); }
+                else if(row>=2 && LabActive)
+                {
+                    // 从背包或升级页进入暂停时先回到原面板，避免留下冻结的时钟。
+                    Clock.Back();
+                    if(Clock.Top==null) Switch(Page.Lab);else Switch(Page.Overlay);
+                }
                 else if(row>=2) SaveAndLeave();
                 break;
             case Page.Confirm:
@@ -373,6 +378,14 @@ public partial class Game : Node
         }
         if(ev is InputEventMouseButton { Pressed:true } b)
         {
+            if(Screen==Page.Lab && _hud.Row(b.Position)==0 &&
+               b.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown or MouseButton.Left)
+            {
+                bool previous=b.ButtonIndex==MouseButton.WheelDown ||
+                    b.ButtonIndex==MouseButton.Left && b.Position.X<340;
+                Activate(0,previous?-1:1);
+                return;
+            }
             if (b.ButtonIndex==MouseButton.Left) Activate(_hud.Row(b.Position));
             if (Screen==Page.Play && b.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
                 Zoom=Mathf.Clamp(Zoom+(b.ButtonIndex==MouseButton.WheelUp?.1f:-.1f),.8f,1.2f);
@@ -392,9 +405,12 @@ public partial class Game : Node
         if(Screen==Page.Lab)
         {
             if(k is Key.F8 or Key.Escape) { if(LabActive) Switch(Page.Play);else LeaveLab();return; }
+            if(k==Key.Backspace && Selection==0) { Activate(0,-1);return; }
             if(k is Key.Left or Key.Right or Key.Up or Key.Down)
             {
-                Selection=(Selection+29+(k==Key.Left?-1:k==Key.Right?1:k==Key.Up?-4:4))%29;
+                if(k==Key.Up) Selection=Selection>=4?Selection-4:Selection==0?28:Selection+24;
+                else if(k==Key.Down) Selection=Selection<25?Selection+4:Selection%4;
+                else Selection=(Selection+29+(k==Key.Left?-1:1))%29;
                 return;
             }
         }

@@ -128,7 +128,7 @@ public partial class Hud : Control
             Option(0,"继续行动"); Option(1,"音效",sound);
             if(r.Drilling) Option(2,"结束演练");
             else if(r.CanAbandon) Option(2,"放弃并结算",danger:true);
-            if(!r.Drilling) Option(r.CanAbandon?3:2,Game.LabActive?"测试设置   /   F8":"保存并返回存档");
+            if(!r.Drilling) Option(r.CanAbandon?3:2,Game.LabActive?Game.Clock.Nested?"返回面板":"测试设置   /   F8":"保存并返回存档");
             if(r.Drilling) Text("金圈出现时闪避   ·   穿过敌群",677,795,23,_sub);
             else Text(Game.DepotMessage!=""?Game.DepotMessage:Game.LabActive?"测试局不写入存档":"中断后，仅限当前角色续玩。",677,875,22,_sub);
         }

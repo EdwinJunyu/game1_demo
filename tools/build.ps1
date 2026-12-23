@@ -1,6 +1,6 @@
 # 在项目内引导固定版本工具链，无需修改系统 PATH 或安装全局软件。
 [CmdletBinding()]
-param([switch]$Setup, [switch]$Release, [switch]$Smoke)
+param([switch]$Setup, [switch]$Release, [switch]$Smoke, [switch]$Staging)
 $ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
@@ -56,13 +56,15 @@ try {
         }
     }
     Invoke-EngineJob $editor '--headless --path game --import' 'import'
+    # 压测会占用当前程序，允许将候选版本独立导出并跑相同的场景检查。
+    $target=if($Staging){'out/staging'}else{'out'}
     if ($Release) {
-        New-Item -ItemType Directory -Force out | Out-Null
-        Invoke-EngineJob $editor '--headless --path game --export-release Windows ../out/Tokyo.exe' 'export-win'
-        if (!(Test-Path out/data_Tokyo_windows_x86_64/Tokyo.dll)) { throw '缺少自包含运行库' }
+        New-Item -ItemType Directory -Force $target | Out-Null
+        Invoke-EngineJob $editor "--headless --path game --export-release Windows ../$target/Tokyo.exe" 'export-win'
+        if (!(Test-Path "$target/data_Tokyo_windows_x86_64/Tokyo.dll")) { throw '缺少自包含运行库' }
     }
     if ($Smoke) {
-        Invoke-EngineJob '.\out\Tokyo.exe' '--audio-driver Dummy -- --smoke' 'smoke'
+        Invoke-EngineJob "./$target/Tokyo.exe" '--audio-driver Dummy -- --smoke' 'smoke'
         if (!(Select-String .tools/smoke.out -Pattern 'M5 lab=True overtime=True isolated=True')) { throw '测试模式隔离失败' }
         if (!(Select-String .tools/smoke.out -Pattern 'M4 menus=True rates=True casting=True evolution=True')) { throw '双角色菜单回归失败' }
         if (!(Select-String .tools/smoke.out -Pattern 'M4 ledger=True wear=True repair=True')) { throw '结算与基地维修未通过' }

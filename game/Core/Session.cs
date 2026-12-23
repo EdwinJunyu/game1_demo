@@ -11,6 +11,7 @@ public sealed class SessionClock
 {
     private readonly List<Panel> _stack=[];
     public Panel? Top => _stack.Count==0?null:_stack[^1];
+    public bool Nested=>_stack.Count>1;
     public int Rate => _stack.Count==0?10:_stack.All(p=>p is Panel.Bag or Panel.Filter or Panel.Map)?7:0;
     private int _tenths;
     public int Fraction {get=>_tenths;init=>_tenths=value;}

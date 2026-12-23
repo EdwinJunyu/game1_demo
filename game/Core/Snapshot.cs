@@ -211,6 +211,7 @@ public sealed partial class Run
         _spawnCalls=d.SpawnCalls;
         _dropCalls=d.DropCalls;
         City=StreetPlan.For(Seed,d.Closed);
+        Serviced=d.Events.Any(e=>e.Event=="K02 投影维修");
         Supplied=d.Events.Any(e=>e.Event=="K01 投影补给");
         for(int i=0;i<Gates.Length;i++)
         {
@@ -223,6 +224,13 @@ public sealed partial class Run
         if(d.Hazards!=null) Hazards.AddRange(d.Hazards);
         Motion.Recover(d.Movement,Enemies,d.Threats);
         Sites.Clear();Sites.AddRange(d.Sites);
+        if(d.Hazards==null)
+        {
+            // M4 的西街还是空地。只对旧档修正落在新增五金店墙内的位置。
+            Player=City.NearbyFree(Player,Crowd.PlayerRadius);
+            foreach(var f in Enemies) f.Foot=City.NearbyFree(f.Foot,Crowd.Radius);
+            foreach(var site in Sites) site.At=City.NearbyFree(site.At,8);
+        }
         _working=d.Working<0?null:Sites[d.Working];
         Chests.Clear();Chests.AddRange(d.Chests);
         Filter.White=d.Filter.White;Filter.Black=d.Filter.Black;Filter.Highlight=d.Filter.Highlight;

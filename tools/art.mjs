@@ -106,6 +106,33 @@ for(let i=0;i<14;i++){let x=rng(w),y=rng(h);for(let j=0;j<28;j++)box(x+rng(38),y
 for(let i=0;i<84;i++)box(rng(w),rng(h),2,1,pick(['b35b83','70436d','534265']))
 save('street')
 
+// K02 西街五金店。锯齿雨棚、扳手、工具板和三态灯带。
+for(let n=0;n<3;n++){
+ const a=[gray,gold,ice][n],b=['343856','c46028','25577c'][n]
+ canvas(156,104)
+ box(2,24,152,80,ink);box(5,29,146,70,'353751')
+ for(let x=8;x<149;x+=7)box(x,42,4,54,'22243b')
+ for(let x of [10,104]){
+  box(x,51,42,37,b)
+  for(let i=0;i<6;i++){
+   box(x+3+i*6,59,2,10+i%3*4,a);box(x+2+i*6,58,4,4,a)
+  }
+  box(x,84,42,12,ink);box(x,84,42,2,a);box(x+3,89,36,5,b)
+ }
+ box(54,46,48,57,ink);box(56,48,44,52,b)
+ if(!n)for(let j=50;j<100;j+=4)box(57,j,42,2,gray)
+ else{box(61,51,34,47,ink);box(63,92,30,6,a);box(64,57,2,29,b)}
+ for(let j=0;j<14;j++)box(3+j*11,14-j%4*3,10,24,gray)
+ box(0,21,156,26,ink);box(2,23,152,21,b);box(3,25,150,16,ink)
+ for(let [i,ch] of [...'IRON'].entries())for(let j=0;j<25;j++)if(letters[ch][j]==='1')box(55+i*14+j%5*2,28+Math.floor(j/5)*2,2,2,a)
+ for(let x of [24,124]){
+   disk(x,32,6,a);disk(x-2,29,4,ink)
+   for(let j=0;j<10;j++)box(x+j,33+j,4,2,a)
+ }
+ for(let x=3;x<151;x+=12){box(x,47,11,4,a);box(x+5,47,6,4,b)}
+ save('forge'+n)
+}
+
 // 站务怪物。脚底为地面锚点，轮廓和手持物区分攻击类型。
 for(const [name,accent,coat] of [['Radio','76f3fc','49339a'],['Inspector','ffd354','be4455'],['Patrol','ff925b','615587'],['Conductor','ff5380','362755']]){
  for(let step=0;step<2;step++){

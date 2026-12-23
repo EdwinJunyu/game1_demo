@@ -50,7 +50,20 @@ static class CampaignChecks
             check(fresh.Supplied && fresh.Motion.Energy==50 && fresh.QReady==fresh.Tick+210
                   && fresh.Haste==0,"投影急救、回路生效及未完成武器隔离 "+seed);
         }
+        other.Home.Stock[0]=10;
+        Array.Fill(other.Home.Condition,80);
+        check(other.Deliver(3)==10 && other.RepairFee==50 && other.Repair() && other.Home.Coins==101,
+            "五金店开业维修半价");
+        Array.Fill(other.Home.Condition,80);
+        var demo=Run.Practice(1729,60,new(Hero.Prism,Technique.Pulse),other);
+        demo.Trigger(28);
+        demo.Step(new(default,default,true),0);
+        demo.Trigger(21);demo.Step(default,0);
+        check(demo.Serviced && other.Home.Apply(demo.Manifest!) && !other.Home.Apply(demo.Manifest!)
+              && other.Home.Condition.All(n=>n==90),"投影维修只计一次");
+        next.Slots[2].Delivered=[5,3,0];
         next.Write(path);
+        check(Campaign.Read(path).Slots[2].Delivered.SequenceEqual(new[]{5,3,0,0}),"保留 M4 进度追加五金店");
         bool stale=false;
         try { book.Write(path); } catch(IOException){ stale=true; }
         check(stale && Campaign.Read(path).Revision==2 && Depot.Read(old).Coins==231,"阻止旧进程覆盖且保留 M3 仓库");

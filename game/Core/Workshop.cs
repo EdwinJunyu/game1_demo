@@ -12,9 +12,10 @@ public sealed partial class Slot
     public static readonly Project[] Board=[
         new("K01","站前便利店",0,5,"车站东箱 / 矿脉","开门营业，投影提供一次急救"),
         new("W01","武器 · 紧弦",1,12,"西侧散料 / 林木","普攻间隔缩短 1 帧，计入急速上限"),
-        new("Q01","技能 · 回路",2,2,"东侧遗物 / 街区遗迹","两种 Q 的冷却缩短 0.5 秒")];
+        new("Q01","技能 · 回路",2,2,"东侧遗物 / 街区遗迹","两种 Q 的冷却缩短 0.5 秒"),
+        new("K02","西街五金店",0,10,"紫箱 / 矿脉","基地维修半价，投影修复耐久")];
     public int RecipeVersion {get;set;}=Recipes;
-    public int[] Delivered {get;set;}=[0,0,0];
+    public int[] Delivered {get;set;}=[0,0,0,0];
     public int Pin {get;set;}=-1;
     public bool Staffed {get;set;}
     public HashSet<string> Catalog {get;set;}=[];
@@ -51,7 +52,8 @@ public sealed partial class Slot
         Home.Coins+=Pack.Items[item].Value;
         return true;
     }
-    public bool Repair()=>Active==null && Home.Repair();
+    public int RepairFee=>Complete(3)?(Home.RepairCost+1)/2:Home.RepairCost;
+    public bool Repair()=>Active==null && Home.Repair(Complete(3));
 }
 
 public sealed partial class Run
@@ -65,12 +67,29 @@ public sealed partial class Run
     private void Prepare(Slot slot)
     {
         Projection=slot.Complete(0);
+        Forge=slot.Complete(3);
         SetStore(Projection?2:0);
         _staffed=slot.Staffed;
         _circuit=slot.Complete(2);
         if(slot.Complete(1)) Haste=1;
         // 熟练度只影响本角色的出发能量。局内升级和分支进化不跨局。
         Motion.Gain(Math.Min(3,slot.Heroes[(int)Kit!.Hero].Escapes)*5);
+    }
+
+    public static readonly Vector2 Workbench=StreetPlan.Hardware+new Vector2(0,21);
+    public bool Forge {get;private set;}
+    public bool Serviced {get;private set;}
+    public bool NearForge=>Vector2.DistanceSquared(Player,Workbench)<26*26 && City.Trace(Player,Workbench)==1;
+    private bool Service()
+    {
+        if(!Forge || !NearForge || Serviced || Stranded) return false;
+        if(Array.TrueForAll(Durability,n=>n==100)) { Hint("装备耐久已满");return true; }
+        // 只记一次服务。维修与磨损在同一张清单结算，避免存退重复入账。
+        Serviced=true;
+        LastAction="K02 投影维修";
+        Note(LastAction);
+        Hint("五金店维修   /   每件耐久 +10");
+        return true;
     }
 
     private bool Supply()

@@ -131,6 +131,7 @@ public partial class Game : Node
         _light = true;
         _shop = Match.Projection?2:0;
         Map.Arrange(Match.City);
+        Map.SetHardware(Match.Forge?2:0);
         Map.SetLighting(true);
         Map.SetStore(_shop);
         Switch(Page.Play);
@@ -197,7 +198,7 @@ public partial class Game : Node
         bool locked = r.Locked != null, stranded = r.Stranded;
         int rejected=r.Motion.Rejected;
         r.Step(input,_elapsed+_clock.Elapsed.TotalSeconds);
-        if(r.FeedbackTick==r.Tick) Message(r.Feedback);
+        if(r.FeedbackTick==r.Tick) { Message(r.Feedback);if(r.Feedback.StartsWith("五金店")) Sound(7); }
         if(r.Kit!=null && (r.QReady-r.Tick is 150 or 180 or 210 or 240 && input.Q || r.EReady-r.Tick==360)) Sound(8);
         if(r.RReady-r.Tick==480) Sound(9);
         if(r.Motion.Rejected!=rejected)
@@ -289,7 +290,7 @@ public partial class Game : Node
     }
 
     public int Choices => Screen switch {
-        Page.Lab=>28, Page.Title=>9, Page.Base or Page.Trade=>6, Page.Slots=>4, Page.Board=>7, Page.Result=>3, Page.Details=>1, Page.Equip=>4, Page.Overlay=>PanelRows, Page.Pause=>Match.CanAbandon && !Match.Drilling ? 4 : 3, Page.Play=>0, _=>2
+        Page.Lab=>29, Page.Title=>9, Page.Base or Page.Trade=>6, Page.Slots=>4, Page.Board=>Slot.Board.Length*2+1, Page.Result=>3, Page.Details=>1, Page.Equip=>4, Page.Overlay=>PanelRows, Page.Pause=>Match.CanAbandon && !Match.Drilling ? 4 : 3, Page.Play=>0, _=>2
     };
     public void Activate(int row,int step=1)
     {
@@ -382,7 +383,7 @@ public partial class Game : Node
             if(k is Key.F8 or Key.Escape) { if(LabActive) Switch(Page.Play);else LeaveLab();return; }
             if(k is Key.Left or Key.Right or Key.Up or Key.Down)
             {
-                Selection=(Selection+28+(k==Key.Left?-1:k==Key.Right?1:k==Key.Up?-4:4))%28;
+                Selection=(Selection+29+(k==Key.Left?-1:k==Key.Right?1:k==Key.Up?-4:4))%29;
                 return;
             }
         }

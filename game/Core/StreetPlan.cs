@@ -28,6 +28,7 @@ public readonly record struct Wall(V Min, V Max)
 
 public sealed class StreetPlan
 {
+    public static readonly V Hardware=new(-268,-130);
     public static readonly V Store = new(0,-53);
     public static readonly Wall Door = new(new(-12,-102),new(12,-53));
     public static readonly StreetPlan Open = new(false), Shut = new(true);
@@ -65,6 +66,7 @@ public sealed class StreetPlan
         _walls.Add(new(new(-85,-102),new(-12,-53)));
         _walls.Add(new(new(12,-102),new(85,-53)));
         if(closed) _walls.Add(Door);
+        _walls.Add(new(Hardware-new V(76,38),Hardware+new V(76,0)));
         foreach(var w in _walls)
         {
             V lo=V.Clamp(w.Min-new V(12),-Run.Limit,Run.Limit)+Run.Limit;

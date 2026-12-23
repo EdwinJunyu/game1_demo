@@ -40,7 +40,7 @@ if(slot){
   assert.equal(campaign.Version,1)
   assert.equal(campaign.Slots.length,3)
   assert.equal(campaign.Achievements.length,3)
-  assert.deepEqual(slot.Delivered,[5,0,0])
+  assert.deepEqual(slot.Delivered,[5,0,0,10])
   assert.equal(slot.Staffed,true)
   assert.equal(slot.Pin,1)
   assert.equal(slot.Active.Kit.Hero,1)
@@ -48,7 +48,7 @@ if(slot){
   const resumed=JSON.parse(Buffer.from(slot.Active.Simulation,'base64').toString('utf8'))
   assert.equal(resumed.Events.filter(e=>e.Event==='K01 投影补给').length,1)
   assert.equal(resumed.Movement.Energy,50)
-  totals[0]-=5
+  totals[0]-=15
   console.log('M4 delivery, independent careers and resumed supply checked')
 }
 assert.deepEqual(depot.Stock,totals)

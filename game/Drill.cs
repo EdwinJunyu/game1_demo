@@ -25,6 +25,7 @@ public partial class Game
         _clock.Restart();
         _confirm=false;
         Map.Arrange(StreetPlan.Open);
+        Map.SetHardware(0);
         Map.SetStore(_shop=2);
         Map.SetLighting(_light=true);
         Zoom=1;

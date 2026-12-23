@@ -15,6 +15,8 @@ public partial class Street : Node2D
     private readonly Dictionary<Sprite2D,LightOccluder2D> _shadows=[];
     private readonly Dictionary<Sprite2D,PointLight2D> _machines=[];
     private Sprite2D _front = null!, _awning = null!, _hero = null!;
+    private Sprite2D _hardware=null!;
+    private PointLight2D _forgeLight=null!;
     private Sprite2D _lettering=null!;
     private PointLight2D _sign = null!, _torch = null!;
     public static readonly Vector2 StoreFoot = Game.G(StreetPlan.Store);
@@ -46,6 +48,7 @@ public partial class Street : Node2D
         _lettering=new Sprite2D {Texture=Art("roof1"),RegionEnabled=true,Centered=false,
             RegionRect=new Rect2(2,32,172,17),Position=new(-86,-80)};
         _awning.AddChild(_lettering);
+        _hardware=Prop("forge0",Game.G(StreetPlan.Hardware));
         _hero = Sprite("runner0", default);
         // 共用径向衰减纹理。光影多边形仅用于绘制，脚底碰撞由 StreetPlan 处理。
         var image = Image.CreateEmpty(256, 256, false, Image.Format.Rgba8);
@@ -56,6 +59,7 @@ public partial class Street : Node2D
         }
         var glow = ImageTexture.CreateFromImage(image);
         _sign = Light(StoreFoot + new Vector2(0,-32), "4ccfff", glow);
+        _forgeLight=Light(_hardware.Position+new Vector2(0,-40),"434361",glow);
         _torch = Light(default, "ffdf9a", glow);
         _torch.ShadowEnabled = true;
         _torch.ShadowColor = new Color("14132792");
@@ -114,6 +118,12 @@ public partial class Street : Node2D
             if(_machines.TryGetValue(p,out var light)) light.Position=p.Position+new Vector2(0,-15);
         }
     }
+    public void SetHardware(int state)
+    {
+        _hardware.Texture=Art("forge"+state);
+        _forgeLight.Color=new Color(state==0?"434361":state==1?"ffbc55":"4edffa");
+    }
+
     public void SetStore(int state)
     {
         _front.Texture = Art("shop" + state);

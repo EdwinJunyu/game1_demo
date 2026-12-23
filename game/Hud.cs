@@ -32,6 +32,7 @@ public partial class Hud : Control
     private Rect2 Bounds(int i) => Game.Screen switch {
         Page.Equip=>new(525,502+i*88,870,74),
         Page.Overlay=>SheetRow(i),
+        Page.Lab when i==28=>new(185,913,369,76),
         Page.Lab=>new(185+(i%4)*393,227+i/4*98,369,76),
         Page.Title when i==8=>new(1340,889,445,62),
         Page.Title=>new(126,468+i*65,520,58),
@@ -173,6 +174,12 @@ public partial class Hud : Control
             Text(!r.Projection?"K01   /   卷帘门关闭":"K01   /   便利店投影",1460,382,23,_amber,true);
             Text(!r.Projection?"带回 5 铁料可修复":r.Supplied || r.Stranded?"本局补给已结束":"靠近店门急救   ·   非撤离口",1460,415,21,_white);
         }
+        if(r.Kit!=null && N.Distance(r.Player,Run.Workbench)<142)
+        {
+            Box(1440,444,440,86,_plate);
+            Text("K02   /   西街五金店",1460,479,23,_amber,true);
+            Text(!r.Forge?"带回 10 铁料可修复":r.Serviced || r.Stranded?"本局维修已结束":"靠近柜台免费维修一次",1460,512,21,_white);
+        }
         if(r.Tick-action.LastPerfect<42)
         {
             Box(809,151,302,58,_plate);
@@ -219,6 +226,8 @@ public partial class Hud : Control
                 r.Tick<105?$"现在按 {key} 闪避":r.Motion.Perfects>0?"完美闪避！":r.Hp<100?"受到攻击   ·   下一次再试":"已避开   ·   试着再晚一点";
             Banner(hint,r.Tick is >=98 and <105?_amber:_white);
         }
+        else if(r.NearForge && r.Forge && !r.Serviced && !r.Stranded && !r.Busy)
+            Banner((Game.Pad?"A":"F")+"  五金店维修    /    各件耐久 +10，上限 100",_amber);
         else if(r.NearCounter && r.Projection && !r.Supplied && !r.Stranded && !r.Busy)
             Banner((Game.Pad?"A":"F")+"  原地补给一次   /   生命 +35  ·  回满体力  ·  充能",_amber);
         else if(r.Busy) Banner(r.Medical>0?$"医疗中   {r.Medical/60f:F1} 秒":$"采集中   {(r.WorkTotal-r.Search)/60f:F1} 秒",_amber);

@@ -68,6 +68,9 @@ public partial class Hud
             foreach(var prop in r.City.Props)
                 if(Math.Abs(prop.Foot.X)<=Run.Limit.X && Math.Abs(prop.Foot.Y)<=Run.Limit.Y)
                     DrawCircle(Project(prop.Foot),3,new Color("546487"));
+            var hardware=Project(StreetPlan.Hardware);
+            Box(hardware.X-23,hardware.Y-13,46,13,r.Forge?_amber:_sub);
+            Text(r.Forge?"K02 维修":"K02 待修",hardware.X-64,hardware.Y-23,19,_amber);
             Box(931,519,58,16,r.Projection?_amber:_sub);
             Text(!r.Projection?"K01 待修":r.Supplied || r.Stranded?"K01 已停供":"K01 补给",903,508,20,_amber,true);
             // 限制地图绘制范围，背景装饰包括街区外的重复地块。

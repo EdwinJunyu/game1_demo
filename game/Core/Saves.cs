@@ -96,6 +96,8 @@ public sealed class Campaign
             throw new InvalidDataException("存档格式不兼容");
         foreach(var slot in book.Slots)
         {
+            // 旧版三个配方的顺序不变，按原值迁移并追加未修复的 K02。
+            if(slot?.Delivered is {Length:3}) slot.Delivered=[..slot.Delivered,0];
             if(slot?.RecipeVersion!=Slot.Recipes || (uint)slot.NextSeed>=Run.Seeds.Length || slot.Delivered?.Length!=Slot.Board.Length
                 || slot.Delivered.Where((n,i)=>n<0 || n>Slot.Board[i].Cost).Any() || slot.Pin< -1 || slot.Pin>=Slot.Board.Length
                 || slot.Heroes is not {Length:2} || !Enum.IsDefined(slot.Selected) || slot.Home?.Stock is not {Length:5}

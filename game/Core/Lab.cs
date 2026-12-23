@@ -63,6 +63,7 @@ public sealed partial class Run
                 g.Held=action==21?Gate.HoldTicks-1:0;
                 break;
             case 22: Invincible=false;Immunity=0;Hp=0;LastHit="测试伤害";break;
+            case 28: Player=Workbench;break;
             case 23: Player=Counter;break;
             default: throw new ArgumentOutOfRangeException(nameof(action));
         }

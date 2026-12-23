@@ -8,7 +8,7 @@ namespace Overlap.Core;
 
 public record InventoryLine(string Id,int Normal,int Safe,int Kept,int Lost,int Starting,int Earned,int Score);
 public record Cargo(Guid Adventure,Ending Outcome,InventoryLine[] Rows,int Weight,int Before,int Score,int[] Wear,
-    string Cause,string LastAction,string[] Exits,int SpentGoldBalance);
+    string Cause,string LastAction,string[] Exits,int SpentGoldBalance,int Service=0);
 
 public sealed partial class Pack
 {
@@ -62,7 +62,7 @@ public sealed partial class Run
         var wear=Durability.Select(n=>success?0:Math.Min(n,Pack.DurabilityLoss)).ToArray();
         return new(Id,outcome,rows,Bag.Weight,Estimate,rows.Sum(l=>l.Score),wear,
             success?"安全撤离":outcome==Ending.Abandoned?"主动放弃":LastHit,LastAction,
-            Gates.Select(g=>g.Name+" "+(g.Locked?g.Closed?"超时坚守":"坚守中":g.Closed?"已关闭":g.Known?"开放":"未发现")).ToArray(),Gold);
+            Gates.Select(g=>g.Name+" "+(g.Locked?g.Closed?"超时坚守":"坚守中":g.Closed?"已关闭":g.Known?"开放":"未发现")).ToArray(),Gold,Serviced?10:0);
     }
 }
 
@@ -85,21 +85,21 @@ public sealed class Depot
             if(Stock[i]<row.Starting || row.Id!=Pack.Items[i].Id) throw new InvalidDataException("出发库存不匹配");
         }
         for(int i=0;i<Stock.Length;i++) Stock[i]+=cargo.Rows[i].Kept-cargo.Rows[i].Starting;
-        for(int i=0;i<Condition.Length;i++) Condition[i]=Math.Max(0,Condition[i]-cargo.Wear[i]);
+        for(int i=0;i<Condition.Length;i++) Condition[i]=Math.Max(0,Math.Min(100,Condition[i]+cargo.Service)-cargo.Wear[i]);
         Settled.Add(cargo.Adventure,cargo);
         return true;
     }
-    public bool Repair()
+    public bool Repair(bool discount=false)
     {
         if(RepairCost==0) return false;
-        if(Coins<RepairCost)
+        int cost=discount?(RepairCost+1)/2:RepairCost;
+        if(Coins<cost)
         {
             if(!Broken) return false;
             // 破产时改穿免费基础套，无法出售或作为货物带出。
             Condition=[10,10,10,10,10];
             return true;
         }
-        int cost=RepairCost;
         RepairSpent+=cost;
         Coins-=cost;
         Array.Fill(Condition,100);

@@ -34,7 +34,7 @@ public partial class Hud
             }
             Text(win?"撤离全部带回。原有库存优先归还，仅新增保留部分计分。":"安全格全保，普通铁木各保留一半向下取整，其他普通物资丢失。",535,700,23,_white);
             Text($"耐久扣除   防具 / 鞋 / 饰品一 / 饰品二 / 背包     {string.Join(" · ",cargo.Wear)}",535,748,22,_amber);
-            Text($"带入药品 {cargo.Rows[4].Starting} 瓶     局内金币 {cargo.SpentGoldBalance} 清零     维修另计",535,790,22,_sub);
+            Text($"带入药品 {cargo.Rows[4].Starting} 瓶     局内金币 {cargo.SpentGoldBalance} 清零     投影维修 +{cargo.Service}",535,790,22,_sub);
             Option(0,"返回结算");
             return;
         }

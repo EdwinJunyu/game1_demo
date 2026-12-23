@@ -49,7 +49,7 @@ public partial class Game
                 if(next.Revision!=Book.Revision) throw new IOException("存档版本发生变化，请返回标题重新读取");
                 if(repair)
                 {
-                    int cost=slot.Home.RepairCost;
+                    int cost=slot.RepairFee;
                     bool free=slot.Home.Coins<cost;
                     DepotMessage=slot.Repair()?free?"已换免费基础套装":$"维修完成  −{cost} 基地币":
                         cost==0?"无需修理":"基地币不足，可出售物资";
@@ -129,9 +129,9 @@ public partial class Game
     }
     private void ProjectAction(int row)
     {
-        if(row==6) { ReturnHome();return; }
+        if(row==Slot.Board.Length*2) { ReturnHome();return; }
         int i=row/2;
-        bool repaired=Current.Complete(0);
+        bool repaired=Current.Complete(i);
         Ledger(change:s=>{
             if(s.Complete(i)) { DepotMessage="项目已完成";return; }
             if(row%2==0)
@@ -141,7 +141,7 @@ public partial class Game
             }
             else if(s.Mark(i)) DepotMessage=s.Pin==i?"下一局将显示这个目标":"已取消标记";
         });
-        if(!repaired && Current.Complete(0)) Sound(6);
+        if(!repaired && Current.Complete(i)) Sound(i==3?7:6);
     }
     private void SellAction(int row)
     {

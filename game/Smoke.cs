@@ -47,6 +47,13 @@ public partial class Game
                 if(LabActive || Screen!=Page.Title || File.Exists(BookPath)) return false;
                 GD.Print("M5 lab=True overtime=True isolated=True");
                 break;
+            case -82: press(Key.F8);Activate(28);break;
+            case -79:
+                shot("forge");
+                Advance(new(default,default,true));
+                if(!Match.Serviced) return false;
+                press(Key.F8);Activate(27);
+                break;
             case -54:
                 // 单独的风险预览场景，不写入基地或结算。额定负重旁有 5 秒稀有点。
                 Begin();
@@ -292,10 +299,15 @@ public partial class Game
                 GD.Print("M4 ledger=True wear=True repair=True");
                 Activate(2);
                 return;
+            case 116: Shot("board");Selection=6;return;
             case 117:
-                Shot("board");
+                Shot("forge-shut");
                 Activate(0);
                 Activate(3);
+                Activate(6);
+                break;
+            case 119:
+                Shot("hardware");
                 Press(Key.Escape);
                 Activate(4);
                 if(!Current.Staffed || Current.Pin!=1 || Current.Active!=null) { GetTree().Quit(1);return; }

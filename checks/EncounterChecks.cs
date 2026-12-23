@@ -31,6 +31,22 @@ static class EncounterChecks
             run.Step(default,0);
             check(!run.Enemies.Any() && run.Events.Count(e=>e.Event=="世界信号出现")==1,"离场不重生");
         }
+        foreach(var plan in Schedule.All)
+        {
+            var clock=new Run(1729,plan,combat:false);
+            int[] seconds=plan.Name=="T03"?[0,240,480,660,900]:[0,300,600,900,1200];
+            for(int i=1;i<5;i++)
+            {
+                while(clock.Tick<seconds[i]*Run.Hz-1) clock.Step(default,0);
+                check(clock.Stage==i-1,"广播阶段截止前 "+plan.Name+" "+i);
+                clock.Step(default,0);
+                check(clock.Stage==i,"广播阶段边界 "+plan.Name+" "+i);
+            }
+            while(clock.Tick<plan.Last*Run.Hz+60) clock.Step(default,0);
+            check(clock.Bulletin()=="通道全闭，无法撤离","全闭语音");
+            clock.Gates[1].Locked=true;
+            check(clock.Bulletin()=="已锁定，继续坚守","超时坚守语音优先");
+        }
         var slot=new Slot();
         var test=Run.Practice(1729,30,new(Hero.Ember,Technique.Blink),new());
         bool denied=false;

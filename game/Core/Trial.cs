@@ -10,9 +10,11 @@ internal readonly record struct StepSample(double Total,double Contact,double Na
     int Visible,int Active,int Kills,int Hits);
 
 // 只由压测入口创建。按固定种子与动作序列加载真实模拟。只补死亡产生的空缺。
-internal sealed class Trial(int count,Layer layer)
+internal sealed class Trial(int count,Layer layer,bool slice=false)
 {
     public readonly Layer Stage=layer;
+    public readonly bool Slice=slice;
+    private int _serial;
     public readonly int Count=count;
     public readonly List<StepSample> Samples=new(5600);
     private readonly Random _spawn=new(1729);
@@ -48,7 +50,13 @@ internal sealed class Trial(int count,Layer layer)
             bool free=true;
             foreach(var foe in run.Enemies)
                 if(V.DistanceSquared(foe.Foot,foot)<13*13) { free=false; break; }
-            if(free) run.Enemies.Add(new(foot));
+            if(free)
+            {
+                // M5 以正式敌群比例和技能循环采样，旧分层基准维持原配置。
+                var role=Slice?Run.WaveRole(++_serial):Role.Commuter;
+                run.Enemies.Add(new(foot){Role=role,Serial=_serial,Life=role switch {
+                    Role.Radio=>3,Role.Inspector=>5,Role.Patrol=>10,_=>2}});
+            }
         }
     }
 

@@ -18,7 +18,7 @@ public partial class Game
     {
         private static readonly int[] Counts=[50,200,250,300,350,500];
         private readonly Game _game;
-        private readonly bool _layers, _quick;
+        private readonly bool _layers, _quick, _slice;
         private readonly List<Frame> _frames=new(24000);
         private readonly string _dir;
         private readonly Rid _rid;
@@ -35,16 +35,17 @@ public partial class Game
         private int Runs=>(_quick?1:3)*(_layers?24:6);
         private static double Now=>Godot.Time.GetTicksUsec()/1e6;
 
-        internal Bench(Game game,bool layers,bool quick)
+        internal Bench(Game game,bool layers,bool quick,bool slice)
         {
             _game=game;
+            _slice=slice;
             _layers=layers;
             _quick=quick;
             Engine.MaxFps=0;
             if(!layers) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
             _rid=game.GetViewport().GetViewportRid();
             if(!layers) RenderingServer.ViewportSetMeasureRenderTime(_rid,true);
-            _dir=Path.Combine(Path.GetDirectoryName(game.CaptureDir)!,"M1-"+(quick?"quick-":"")+
+            _dir=Path.Combine(Path.GetDirectoryName(game.CaptureDir)!,(_slice?"M5-":"M1-")+(quick?"quick-":"")+
                 (layers?"layers-":"full-")+DateTime.Now.ToString("yyyyMMdd-HHmmss"));
             Directory.CreateDirectory(_dir);
             File.WriteAllText(Path.Combine(_dir,"host.txt"),
@@ -62,7 +63,8 @@ public partial class Game
         {
             _frames.Clear();
             _peak=0;
-            _test=new Trial(Count,Level);
+            _test=new Trial(Count,Level,_slice);
+            if(_slice) _game.Map.SetHardware(2);
             _game.Match=Run.Load(_test);
             _game.Toast="";
             _game.Zoom=1;

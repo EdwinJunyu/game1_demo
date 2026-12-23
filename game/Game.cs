@@ -49,7 +49,8 @@ public partial class Game : Node
             return;
         }
         bool layers=args.Contains("--m1-layers");
-        bool bench=layers || args.Contains("--m1-bench");
+        bool slice=args.Contains("--m5-bench");
+        bool bench=slice || layers || args.Contains("--m1-bench");
         if (!bench && GetWindow().Mode==Window.ModeEnum.Windowed)
         {
             GetWindow().Size=new Vector2I(1280,720);
@@ -64,11 +65,11 @@ public partial class Game : Node
         AddChild(_sounds);
         Engine.MaxFps = 120;
         _smoke = OS.GetCmdlineUserArgs().Contains("--smoke");
-        if (_smoke) Muted=true;
+        if (_smoke) { Muted=true;GD.Print($"M5 ChineseVoice={_sounds.HasVoice}"); }
         if(bench)
         {
             SetProcessInput(false);
-            _bench=new Bench(this,layers,args.Contains("--quick"));
+            _bench=new Bench(this,layers,args.Contains("--quick"),slice);
             Switch(Page.Play);
             return;
         }
@@ -101,6 +102,7 @@ public partial class Game : Node
     {
         _controls.Clear();
         Screen = page;
+        if(page is Page.Title or Page.Pause or Page.Result or Page.Lab) _sounds.Silence();
         Selection = 0;
         Input.MouseMode = page == Page.Play ? Input.MouseModeEnum.Hidden : Input.MouseModeEnum.Visible;
         Map.Visible = page is not (Page.Title or Page.Equip or Page.Base or Page.Slots or Page.Board or Page.Trade or Page.Lab);
@@ -125,6 +127,7 @@ public partial class Game : Node
         _menuStats.Clear();
         _openAt.Clear();
         Clock=new(){Fraction=fraction};
+        _sounds.Silence();
         _elapsed=Match.WallSeconds;
         _confirm = _moving = false;
         Zoom = 1;
@@ -143,6 +146,7 @@ public partial class Game : Node
 
     public static V G(N v) => new(v.X,v.Y);
     private static N Num(V v) => new(v.X,v.Y);
+    public string Broadcast=>_sounds.Caption;
     public void Sound(int id) { if (!Muted) _sounds.Cue(id); }
     public void Message(string value)
     {
@@ -217,6 +221,8 @@ public partial class Game : Node
             Message("广播  /  影怪正追踪锚点信号");
         }
         if(r.Drilling) { RecordTrial(input); return; }
+        if(_bench!=null) { if(r.Offer()) r.Choose(0);return; }
+        if(r.Kit!=null && r.Result==null) _sounds.UpdateBroadcast(r,Muted);
         if (r.Result == null)
         {
             if(r.Offer()) { Open(r.Evolving?Core.Panel.Evolution:Core.Panel.Upgrade); Sound(1); }
@@ -269,6 +275,11 @@ public partial class Game : Node
     public override void _Process(double delta)
     {
         _bench?.Process();
+        if(_bench==null)
+        {
+            _sounds.Ambient(!Muted && Screen is Page.Title or Page.Base or Page.Board or Page.Trade or Page.Slots or Page.Equip);
+            if(Muted && _sounds.HasVoice && DisplayServer.TtsIsSpeaking()) _sounds.Silence();
+        }
         if (_smoke) TestFrame();
         if (Screen is Page.Play or Page.Overlay) PaintWorld();
         _hud.QueueRedraw();

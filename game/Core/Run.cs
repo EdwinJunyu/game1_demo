@@ -69,7 +69,12 @@ public sealed partial class Run
     private Trial? _trial;
     internal static Run Load(Trial trial)
     {
-        var run=new Run(1729,Schedule.All[0]) { _trial=trial };
+        var run=new Run(1729,Schedule.All[0],kit:trial.Slice?new(Hero.Ember,Technique.Pulse):null) { _trial=trial };
+        if(trial.Slice)
+        {
+            run.Projection=run.Forge=true;
+            foreach(var gate in run.Gates) gate.Known=true;
+        }
         trial.Fill(run);
         return run;
     }

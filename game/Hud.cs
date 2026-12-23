@@ -180,7 +180,7 @@ public partial class Hud : Control
             Text("K02   /   西街五金店",1460,479,23,_amber,true);
             Text(!r.Forge?"带回 10 铁料可修复":r.Serviced || r.Stranded?"本局维修已结束":"靠近柜台免费维修一次",1460,512,21,_white);
         }
-        if(r.Tick-action.LastPerfect<42)
+        if(r.Tick-action.LastPerfect<42 && (r.Conductor==null || N.Distance(r.Conductor.Foot,r.Player)>=270))
         {
             Box(809,151,302,58,_plate);
             Text(r.Close?"完美闪避   +50":"完美闪避   +25",809,191,27,_teal,true,302);
@@ -197,6 +197,18 @@ public partial class Hud : Control
             Box(692,119,536,66,_plate);
             Text("末班车长    /    "+(Run.Blocking(boss)?"站台封锁":"贯轨冲锋")+"    ·    可绕行",692,155,23,_white,true,536);
             Box(708,168,504*boss.Life/90f,6,_red);
+        }
+        if(r.Kit!=null)
+        {
+            Color signal=r.Stage>=3?_red:_teal;
+            Box(1206,32,211,78,_plate);
+            for(int i=0;i<5;i++) Box(1227+i*15,86-i*7,10,10+i*7,i<=r.Stage?signal:_sub.Darkened(.6f));
+            Text(r.Overlap?"灾变":Run.Stages[r.Stage],1324,82,24,signal,true);
+            if(Game.Broadcast!="")
+            {
+                Box(569,842,782,57,_plate);
+                Text("广播    /    "+Game.Broadcast,569,881,23,r.Stranded?_red:_white,true,782);
+            }
         }
         int n=0;
         foreach(var gate in r.Gates.Where(g=>g.Known))

@@ -53,7 +53,13 @@ public sealed partial class Run
         f.Life-=amount;
         if(f.Life>0) return;
         Enemies.Remove(f);
-        Drop(f);
+        if(f.Role==Role.Conductor)
+        {
+            Note("末班车长击破");
+            Reward(12);
+            if(!Stranded) Sites.Add(new(f.Foot,2,1,Source.Relic));
+        }
+        else Drop(f);
         Reward(1);
         Kills++;
         Combo=Tick-_lastKill<=100?Combo+1:1;

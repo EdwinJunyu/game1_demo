@@ -91,7 +91,7 @@ public record Snapshot(Simulation State,Movement Movement,int[] Threats,int Spaw
     bool Closed,ExitState[] Exits,List<Foe> Enemies,List<Pickup> Sites,int Working,Filter Filter,
     List<Vector2> Chests,int[] Regional,int[] Normal,int[] Safe,int[] Starting,int[] Original,
     List<Collection> Acquired,List<Observation> Events,List<Strike> Strikes,List<Burst> Effects,
-    List<Wave> Waves,List<string> Build,List<Choice> Offers);
+    List<Wave> Waves,List<string> Build,List<Choice> Offers,List<Hazard>? Hazards=null);
 
 public sealed partial class Mobility
 {
@@ -136,7 +136,7 @@ public sealed partial class Run
         var exits=Gates.Select(g=>new ExitState(g.Known,g.Closed,g.Locked,g.Charge,g.Held,g.Outside,g.Retain)).ToArray();
         var data=new Snapshot(state,Motion.Capture(),Motion.Threats(Enemies),_spawnCalls,_dropCalls,
             City.Closed,exits,Enemies,Sites,_working==null?-1:Sites.IndexOf(_working),Filter,
-            Chests,Regional,Bag.Normal,Bag.Safe,Bag.Starting,Bag.Original,Acquired,Events,Strikes,Effects,Waves,Build,Offers);
+            Chests,Regional,Bag.Normal,Bag.Safe,Bag.Starting,Bag.Original,Acquired,Events,Strikes,Effects,Waves,Build,Offers,Hazards);
         return JsonSerializer.SerializeToUtf8Bytes(data,Wire);
     }
 
@@ -218,7 +218,9 @@ public sealed partial class Run
             g.Known=e.Known;g.Closed=e.Closed;g.Locked=e.Locked;
             g.Charge=e.Charge;g.Held=e.Held;g.Outside=e.Outside;g.Retain=e.Retain;
         }
+        Enemies.Clear();
         Enemies.AddRange(d.Enemies);
+        if(d.Hazards!=null) Hazards.AddRange(d.Hazards);
         Motion.Recover(d.Movement,Enemies,d.Threats);
         Sites.Clear();Sites.AddRange(d.Sites);
         _working=d.Working<0?null:Sites[d.Working];

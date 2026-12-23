@@ -144,14 +144,15 @@ public partial class Street : Node2D
     }
 
     // 渲染池与模拟列表分开，降低上限或切换场景时只收起多余的绘制节点。
-    public void Actor(int i, Vector2 foot, int frame, bool hunter=false, bool flash=false)
+    public void Actor(int i, Vector2 foot, int frame, bool hunter=false, bool flash=false,Role role=Role.Commuter)
     {
         if (i == _actors.Count) _actors.Add(Sprite("shade0", foot));
         var s = _actors[i];
         s.Visible = true;
         s.Position = foot.Round();
-        s.Texture = Art(frame % 2 == 0 ? "shade0" : "shade1");
-        s.Scale = Vector2.One * (hunter ? 1.55f : 1);
+        s.Texture = role is Role.Commuter or Role.World?Art(frame%2==0?"shade0":"shade1"):Art(role.ToString()+(frame%2));
+        s.Offset=new(0,-s.Texture.GetHeight()/2f);
+        s.Scale = Vector2.One * (hunter || role==Role.Conductor ? 1.55f : 1);
         s.Modulate = flash ? new Color(3,3,3) : hunter ? new Color(2,.5f,.6f) : Colors.White;
     }
     public void ShowDodge(bool active,bool prism=false)

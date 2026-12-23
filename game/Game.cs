@@ -279,7 +279,7 @@ public partial class Game : Node
         for (int i=0;i<Match.Enemies.Count;i++)
         {
             var e=Match.Enemies[i];
-            Map.Actor(i,G(e.Foot),Match.Tick/11+i,e.Hunter,e.Flash>0);
+            Map.Actor(i,G(e.Foot),Match.Tick/11+i,e.Hunter,e.Flash>0,e.Role);
         }
         Map.EndActors(Match.Enemies.Count);
         Map.ShowDodge(Match.Motion.Dodging,Match.Kit?.Hero==Hero.Prism);

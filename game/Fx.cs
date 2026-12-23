@@ -98,7 +98,7 @@ public partial class Fx : Node2D
             if(e.MarkUntil>r.Tick)
                 DrawPolyline([top+V.Up*4,top+V.Right*4,top+V.Down*4,top+V.Left*4,top+V.Up*4],Teal,1.75f);
             if(e.StunUntil>r.Tick) DrawLine(top+V.Left*6,top+V.Right*6,Amber,2);
-            if(e.Windup<=0) continue;
+            if(e.Windup<=0 || e.Role!=Role.Commuter) continue;
             var target=G(e.Target);
             DrawCircle(target,22,new Color("ff304838"));
             bool perfect=e.Windup<=Mobility.PerfectWindow;
@@ -165,6 +165,29 @@ public partial class Fx : Node2D
                 V at=p+new V(18*d.X,6*d.Y-13);
                 DrawLine(at+new V(-1,2),at+new V(1,-2),Teal,2);
             }
+        }
+        // 把特殊攻击范围放在技能特效上层，实线是封路带，细虚线为锁定方向。
+        foreach(var h in r.Hazards)
+        {
+            if(h.Kind==HazardKind.Signal)
+            {
+                var at=G(h.Projectile(r.Tick));
+                DrawCircle(at,7,Red);DrawCircle(at,4,Colors.White);
+            }
+            if(h.Kind!=HazardKind.Barrier) continue;
+            DrawLine(G(h.At),G(h.End),new Color("ff325b66"),20);
+            DrawDashedLine(G(h.At),G(h.End),Amber,4,6);
+        }
+        foreach(var e in r.Enemies)
+        {
+            if(e.Role==Role.Commuter || e.Windup<=0) continue;
+            var rail=Run.Blocking(e);
+            var a=G(rail?e.Target-Run.Rail(e):e.Foot);
+            var b=G(rail?e.Target+Run.Rail(e):e.Target);
+            var tint=e.Windup<=7?Amber:Red;
+            DrawLine(a,b,new Color(tint,.26f),rail?22:e.Role==Role.Conductor?34:24);
+            DrawDashedLine(a,b,tint,2,5);
+            DrawArc(b,10,0,Mathf.Tau,20,tint,2);
         }
         // 玩家高亮始终在前景上方，密集人群中保留位置参照。
         DrawColoredPolygon([p+new V(-4,-38),p+new V(4,-38),p+new V(0,-34)],Amber);

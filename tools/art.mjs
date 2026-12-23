@@ -105,3 +105,37 @@ for(let i=0;i<9;i++){box(305,257+i*13,29,6,'525879');box(359+i*16,207,8,27,'494e
 for(let i=0;i<14;i++){let x=rng(w),y=rng(h);for(let j=0;j<28;j++)box(x+rng(38),y+rng(14),rng(25),1,pick(['232f53','2a3257','31365a']))}
 for(let i=0;i<84;i++)box(rng(w),rng(h),2,1,pick(['b35b83','70436d','534265']))
 save('street')
+
+// 站务怪物。脚底为地面锚点，轮廓和手持物区分攻击类型。
+for(const [name,accent,coat] of [['Radio','76f3fc','49339a'],['Inspector','ffd354','be4455'],['Patrol','ff925b','615587'],['Conductor','ff5380','362755']]){
+ for(let step=0;step<2;step++){
+  canvas(36,40)
+  const y=step+4
+  for(let side of [-1,1]){
+   let x=side<0?10:20
+   box(x,28,6,10,ink);box(x+1,29,4,6,coat)
+   box(x-1,36-(side<0?step:1-step)*2,8,3,ink)
+  }
+  box(7,y+11,22,17,ink);box(9,y+12,18,14,coat)
+  box(13,y+12,10,14,'19152f');box(16,y+11,3,13,accent)
+  for(let j=14;j<26;j+=4)box(20,y+j,2,2,gold)
+  box(6,y,24,12,ink);box(8,y+1,20,3,coat);box(9,y+5,18,2,accent)
+  box(15,y+5,6,2,ink);box(10,y+5,3,1,white)
+  for(let x of [6,26]){box(x-2,y+14,6,11,ink);box(x-1,y+14,5,6,coat);box(x-1,y+21,5,3,accent)}
+  if(name==='Radio'){
+   for(let x of [6,29]){disk(x,y+6,5,ink);disk(x,y+6,3,accent);disk(x,y+6,2,coat)}
+   box(26,0,1,6,ice);disk(26,1,1,white);box(13,y+9,10,1,ice)
+  }else{
+   box(5,y-2,26,6,ink);box(7,y-3,22,4,coat);box(7,y+1,22,1,accent)
+   disk(18,y,2,gold)
+  }
+  if(name==='Inspector'){box(23,y+18,12,6,ink);box(24,y+19,10,4,gold);box(28,y+19,1,4,ink)}
+  if(name==='Patrol'){box(1,y+14,34,11,ink);for(let j=0;j<7;j++)for(let k=0;k<5;k++)box(3+j*4+k,y+16+k,2,1,accent)}
+  if(name==='Conductor'){
+   box(2,y+14,2,19,gold);disk(3,y+13,3,ink);disk(3,y+13,2,pink)
+   for(let j=0;j<10;j++)box(28-j*2,y+11+j,3,2,gold)
+   box(26,y+13,8,2,gold);box(5,y+13,8,2,gold)
+  }
+  save(name+step)
+ }
+}

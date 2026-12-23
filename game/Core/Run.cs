@@ -12,6 +12,8 @@ public sealed class Foe(Vector2 foot, bool hunter = false)
     public int Home=Run.Region(foot);
     public int Windup, Recover, Flash;
     public int Life = 2;
+    public Role Role;
+    public int Pattern;
     public int Recheck, MarkUntil, StunUntil, Buildup, Serial;
     public bool Detour;
     public Vector2 Direction;
@@ -81,6 +83,7 @@ public sealed partial class Run
         {
             depot=slot.Home;
             Prepare(slot);
+            if(combat) Station();
         }
         if(kit!=null)
         {
@@ -165,6 +168,7 @@ public sealed partial class Run
         if (Result != null) return;
         long stepStart=_trial==null ? 0 : Trial.Now;
         Tick++;
+        if(_worldTrial) WorldClock();
         _wall = wallSeconds;
         var move = input.Move;
         if(Kit!=null)
@@ -207,12 +211,13 @@ public sealed partial class Run
         _stun = Math.Max(0, _stun - 1);
         if (_combat)
         {
-            if(!Drilling && _trial==null) Spawn();
+            if(!Drilling && !_worldTrial && _trial==null) Spawn();
             Layer stage=_trial?.Stage??Layer.Navigation;
             long phase=_trial==null?0:Trial.Now;
             if(stage==Layer.Navigation && Enemies.Count>0) Paths.Update(City,Player);
             if(_trial!=null && stage==Layer.Navigation) _trial.Nav=Trial.Now-phase;
             Chase(stage);
+            if(Hazards.Count!=0) ResolveHazards();
             if(Close && Motion.LastPerfect==Tick) Motion.Gain(25);
             if(_trial!=null) phase=Trial.Now;
             _crowd.Resolve(City,Enemies,Player,Motion.Ticks>1,stage>=Layer.Avoidance);
@@ -280,7 +285,10 @@ public sealed partial class Run
         loc=City.NearbyFree(loc,Crowd.Radius);
         foreach(var e in Enemies)
             if(Vector2.DistanceSquared(e.Foot,loc)<13*13) return;
-        Enemies.Add(new(loc, _hunters > 0){Serial=++_serial});
+        _serial++;
+        var role=_station && _hunters==0?WaveRole(_serial):Role.Commuter;
+        Enemies.Add(new(loc,_hunters>0){Serial=_serial,Role=role,Life=role switch {
+            Role.Radio=>3,Role.Inspector=>5,Role.Patrol=>10,_=>2}});
         if (_hunters > 0) _hunters--; else Pending--;
     }
 
@@ -294,7 +302,7 @@ public sealed partial class Run
             if(stage>=Layer.Attack)
             {
                 long action=_trial==null?0:Trial.Now;
-                bool attacking=TryAttack(e);
+                bool attacking=e.Role==Role.Commuter?TryAttack(e):Special(e);
                 if(_trial!=null) _trial.Attack+=Trial.Now-action;
                 if(attacking) continue;
             }

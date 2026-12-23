@@ -180,6 +180,12 @@ public partial class Hud : Control
         Text(r.Overlap?"完全重叠  /  灾变中":(r.Warning?"预警  ·  ":"")+"完全重叠  "+TimeText(r.Plan.Collapse),
              916,80,23,r.Warning?_red:_sub,true,276);
 
+        if(r.Conductor is {} boss && N.Distance(boss.Foot,r.Player)<270)
+        {
+            Box(692,119,536,66,_plate);
+            Text("末班车长    /    "+(Run.Blocking(boss)?"站台封锁":"贯轨冲锋")+"    ·    可绕行",692,155,23,_white,true,536);
+            Box(708,168,504*boss.Life/90f,6,_red);
+        }
         int n=0;
         foreach(var gate in r.Gates.Where(g=>g.Known))
         {

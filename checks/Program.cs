@@ -252,4 +252,5 @@ SettlementChecks.Verify(Check);
 HarvestChecks.Verify(Check);
 CampaignChecks.Verify(Check);
 LinkedRuns.Verify(Check);
+EncounterChecks.Verify(Check);
 Console.WriteLine($"{checks} checks passed");

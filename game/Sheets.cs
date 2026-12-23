@@ -83,6 +83,12 @@ public partial class Hud
                 if(s.Ready>r.Tick || s.Kind==Source.Enemy) continue;
                 DrawCircle(Project(s.At),s.Kind==Source.Chest?7:4,s.Kind==Source.Chest?_violet:s.Id==2?_red:_white);
             }
+            if(r.Conductor is {} boss)
+            {
+                var at=Project(boss.Foot);
+                DrawCircle(at,10,_red);
+                Text("末班车长",at.X-42,at.Y-18,20,_red,true);
+            }
             DrawCircle(Project(r.Player),10,_amber);
             Option(0,"返回街区");
             return;
